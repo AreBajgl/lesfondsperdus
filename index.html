@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gallica Cosmos IIIF</title>
+    <!-- Tailwind CSS via CDN pour le prototypage rapide -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome pour les icônes -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Styles personnalisés -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+    <!-- ================= HEADER & SEARCH BAR ================= -->
+    <!-- En-tête flottant avec barre de recherche -->
+    <div
+        class="fixed top-0 left-0 right-0 z-40 px-4 py-4 bg-gradient-to-b from-[#09090b] via-[#09090b]/90 to-transparent pb-12 pointer-events-none">
+        <div class="max-w-2xl mx-auto pointer-events-auto">
+            <div class="relative group">
+                <label for="searchInput" class="sr-only">Rechercher sur Gallica</label>
+                <input type="text" id="searchInput" placeholder="Rechercher sur Gallica..."
+                    class="w-full bg-[#18181b] text-gray-200 pl-12 pr-4 py-3 border border-[#27272a] rounded-lg focus:border-gray-500 focus:outline-none focus:ring-0 transition-all shadow-lg placeholder-gray-600"
+                    onkeypress="handleEnter(event)">
+                <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500 group-focus-within:text-white transition-colors"
+                    aria-hidden="true"></i>
+                <button onclick="initNewSearch()"
+                    class="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-white p-2 transition"
+                    aria-label="Lancer la recherche">
+                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MAIN CONTENT AREA ================= -->
+    <main class="container mx-auto px-4 pt-24 pb-12 flex-grow w-full max-w-[1600px]">
+        <!-- Zone d'affichage des erreurs -->
+        <div id="errorMessage"
+            class="hidden max-w-lg mx-auto text-center text-red-400 bg-red-900/20 border border-red-900/50 px-4 py-3 mb-8 text-sm rounded-lg"
+            role="alert">
+        </div>
+
+        <!-- Grille de résultats -->
+        <div id="resultsGrid">
+            <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
+        </div>
+
+        <!-- Sentinelle pour l'IntersectionObserver (Infinite Scroll) -->
+        <div id="scrollSentinel" class="h-4 w-full mt-8"></div>
+
+        <!-- Loader de défilement -->
+        <div id="scrollLoader" class="hidden py-12 flex flex-col items-center justify-center opacity-50" role="status">
+            <div class="loader mb-2"></div>
+            <p id="loaderText" class="text-xs text-gray-500 min-h-[1.5rem] text-center">Chargement de la suite...</p>
+        </div>
+
+        <!-- Indicateur de fin de résultats -->
+        <div id="endOfResults" class="hidden py-12 text-center text-gray-600 text-sm">
+            Fin des résultats
+        </div>
+
+        <!-- État de bienvenue (affiché au démarrage) -->
+        <div id="welcomeState" class="flex flex-col items-center justify-center min-h-[50vh] text-gray-500">
+            <i class="fas fa-meteor text-4xl mb-4 opacity-50" aria-hidden="true"></i>
+            <h2 class="text-xl font-semibold mb-2">Bienvenue sur Gallica Cosmos IIIF</h2>
+            <p>Saisissez un terme de recherche ci-dessus pour commencer l'exploration.</p>
+        </div>
+    </main>
+
+    <!-- ================= MODALE COSMOS (VIEWER) ================= -->
+    <div id="imageModal"
+        class="fixed inset-0 z-50 hidden bg-[#09090b]/98 backdrop-blur-sm flex items-center justify-center p-0 md:p-8"
+        onclick="handleClickOutside(event)" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+
+        <!-- Bouton fermer (Mobile) -->
+        <button onclick="closeModal()"
+            class="absolute top-4 right-4 z-[60] text-gray-400 hover:text-white transition text-2xl md:hidden"
+            aria-label="Fermer la modale">
+            <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+
+        <div
+            class="relative w-full h-full max-w-7xl flex flex-col md:flex-row overflow-hidden bg-[#09090b] shadow-2xl border border-[#27272a] rounded-lg">
+
+            <!-- Zone Image (Gauche/Centre) -->
+            <div
+                class="flex-grow relative bg-[#000000] flex flex-col items-center justify-center overflow-hidden h-1/2 md:h-full select-none">
+
+                <!-- Conteneur de l'image -->
+                <div class="flex-grow relative w-full flex items-center justify-center overflow-hidden group/image">
+                    <img id="modalImage" data-src="" src="" alt=""
+                        class="max-w-full max-h-full object-contain opacity-0 transition-opacity duration-500">
+
+                    <!-- Navigation PAGES (Overlay sur l'image - apparaît au hover) -->
+                    <button id="prevPageBtn"
+                        class="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white p-3 rounded-full backdrop-blur-sm transition opacity-0 group-hover/image:opacity-100 disabled:opacity-0 disabled:pointer-events-none z-20"
+                        onclick="handlePageNavigation(-1); event.stopPropagation();" aria-label="Page précédente">
+                        <i class="fas fa-chevron-left" aria-hidden="true"></i>
+                    </button>
+                    <button id="nextPageBtn"
+                        class="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white p-3 rounded-full backdrop-blur-sm transition opacity-0 group-hover/image:opacity-100 disabled:opacity-0 disabled:pointer-events-none z-20"
+                        onclick="handlePageNavigation(1); event.stopPropagation();" aria-label="Page suivante">
+                        <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                    </button>
+
+                    <div id="modalImageLoader" class="absolute inset-0 flex items-center justify-center">
+                        <div class="loader"></div>
+                    </div>
+                </div>
+
+                <!-- Compteur de pages (en bas de l'image) -->
+                <div
+                    class="w-full flex items-center justify-center p-3 bg-[#18181b]/50 border-t border-[#27272a] backdrop-blur-sm">
+                    <span id="pageCounter" class="text-sm font-mono text-gray-300"></span>
+                </div>
+            </div>
+
+            <!-- Sidebar Info (Droite) -->
+            <div
+                class="w-full md:w-96 bg-[#18181b] border-l border-[#27272a] flex flex-col flex-shrink-0 h-1/2 md:h-full">
+
+                <!-- Barre d'actions (Haut Sidebar) -->
+                <div class="flex items-center justify-end gap-2 p-4 border-b border-[#27272a] bg-[#18181b]">
+                    <span id="modalCounter" class="mr-auto text-xs text-gray-500 font-mono"></span>
+
+                    <a id="modalGallicaLink" href="#" target="_blank" class="text-gray-400 hover:text-white hover:bg-[#27272a] px-3 py-2 text-sm transition flex items-center
+            gap-2 rounded-lg" title="Voir sur Gallica">
+                        <i class="fas fa-external-link-alt" aria-hidden="true"></i> <span
+                            class="hidden sm:inline">Gallica</span>
+                    </a>
+
+                    <button onclick="copyCurrentArk()"
+                        class="text-gray-400 hover:text-white hover:bg-[#27272a] px-3 py-2 text-sm transition flex items-center gap-2 rounded-lg"
+                        id="modalCopyBtn" title="Copier l'ARK">
+                        <i class="fas fa-copy" aria-hidden="true"></i> <span class="hidden sm:inline">ARK</span>
+                    </button>
+
+                    <a id="modalHDLink" href="#" target="_blank"
+                        class="text-gray-400 hover:text-white hover:bg-[#27272a] px-3 py-2 text-sm transition flex items-center gap-2 rounded-lg"
+                        title="Télécharger l'image HD">
+                        <i class="fas fa-download" aria-hidden="true"></i> <span class="hidden sm:inline">HD</span>
+                    </a>
+
+                    <button onclick="closeModal()"
+                        class="hidden md:block text-gray-400 hover:text-red-500 px-3 py-2 transition ml-2 border-l border-[#27272a]"
+                        aria-label="Fermer la modale">
+                        <i class="fas fa-times" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <!-- Contenu Métadonnées (Scrollable) -->
+                <div class="p-6 overflow-y-auto flex-grow">
+                    <h2 id="modalTitle" class="text-xl font-bold text-white mb-8 leading-snug"></h2>
+
+                    <div class="space-y-8 text-sm">
+                        <div>
+                            <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Auteur</h3>
+                            <p id="modalCreator" class="text-gray-300 leading-relaxed"></p>
+                        </div>
+                        <div>
+                            <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Date</h3>
+                            <p id="modalDate" class="text-gray-300"></p>
+                        </div>
+                        <div>
+                            <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Type</h3>
+                            <p id="modalType" class="text-gray-300 capitalize"></p>
+                        </div>
+                        <div>
+                            <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Source</h3>
+                            <p id="modalSource" class="text-gray-300 leading-relaxed border-l-2 border-[#be1823] pl-3">
+                            </p>
+                        </div>
+                        <div>
+                            <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Cote</h3>
+                            <p id="modalCote"
+                                class="text-gray-400 font-mono text-xs bg-[#09090b] p-2 border border-[#27272a] inline-block rounded-md">
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation RÉSULTATS (Flèches latérales de la lightbox) -->
+            <button id="prevResultBtn"
+                class="absolute left-4 top-1/2 -translate-y-1/2 bg-white/10 hover:bg-white/20 text-white p-4 rounded-full backdrop-blur-sm transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
+                onclick="navigateResult(-1); event.stopPropagation();" aria-label="Résultat précédent">
+                <i class="fas fa-chevron-left text-xl" aria-hidden="true"></i>
+            </button>
+            <button id="nextResultBtn"
+                class="absolute right-4 top-1/2 -translate-y-1/2 bg-white/10 hover:bg-white/20 text-white p-4 rounded-full backdrop-blur-sm transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
+                onclick="navigateResult(1); event.stopPropagation();" aria-label="Résultat suivant">
+                <i class="fas fa-chevron-right text-xl" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Script Principal -->
+    <script type="module" src="js/main.js"></script>
+</body>
+
+</html>

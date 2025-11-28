@@ -1,0 +1,218 @@
+import { fetchWithFallback, extractIIIFValue } from './utils.js';
+
+const BASE_SRU_URL = "https://gallica.bnf.fr/SRU";
+const IIIF_MANIFEST_URL = "https://gallica.bnf.fr/iiif/";
+const IIIF_IMAGE_BASE = "https://gallica.bnf.fr/iiif/";
+
+/**
+ * Récupère et structure les données d'un document Gallica via son Manifest IIIF.
+ * Cette fonction enrichit également les métadonnées via OAI-PMH pour obtenir un type de document précis.
+ * 
+ * @param {string} arkId - L'identifiant ARK du document (ex: bpt6k12345).
+ * @returns {Promise<Object>} Un objet contenant les métadonnées normalisées et les infos d'images.
+ * @throws {Error} Si le manifest est invalide ou inaccessible.
+ */
+export async function fetchManifestData(arkId) {
+    const manifestUrl = `${IIIF_MANIFEST_URL}${arkId}/manifest.json`;
+    const manifestData = await fetchWithFallback(manifestUrl);
+
+    if (!manifestData || typeof manifestData !== 'object') {
+        throw new Error(`Manifest JSON invalide pour ${arkId}`);
+    }
+
+    // --- Extraction des données IIIF ---
+    // Supporte IIIF v2 (sequences) et v3 (structures - bien que rare sur Gallica pour l'instant)
+    const sequences = manifestData.sequences || manifestData.structures;
+    const canvases = sequences && sequences.length > 0 ? (sequences[0].canvases || []) : [];
+    const pageCount = canvases.length;
+
+    // 1. Extraction des métadonnées dans un objet normalisé
+    const metadata = {};
+    (manifestData.metadata || []).forEach(item => {
+        const label = extractIIIFValue(item.label);
+        const value = extractIIIFValue(item.value);
+
+        if (label && value) {
+            // Normalise la clé (e.g., "Auteur du texte" -> "auteur_du_texte")
+            const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+            metadata[key] = value.replace(/&amp;/g, '&');
+        }
+    });
+
+    // 2. MAPPING FINAL DES CHAMPS (Adapté pour les structures Gallica/BnF)
+    // PRIORITÉ AU TITRE DANS LES MÉTADONNÉES (car manifest.label contient souvent la cote sur Gallica)
+    const title = metadata.title || extractIIIFValue(manifestData.label) || "Sans titre";
+    const creator = metadata.auteur_du_texte || metadata.auteur || metadata.creator || "Inconnu";
+    const date = metadata.date_d_édition || metadata.date || metadata.issued || "";
+    const source = metadata.source || metadata.provenance || "Bibliothèque nationale de France";
+
+    // Extraction de la Cote et du Département depuis "Shelfmark" (ou "Cote")
+    let rawCote = metadata.shelfmark || metadata.cote || "";
+    let cote = "";
+    let department = "";
+
+    if (rawCote) {
+        const parts = rawCote.split(',').map(s => s.trim());
+        if (parts.length >= 3) {
+            department = parts[1];
+            cote = parts.slice(2).join(', ');
+        } else if (parts.length === 2) {
+            department = parts[0];
+            cote = parts[1];
+        } else {
+            cote = rawCote;
+        }
+    }
+
+    // --- Récupération du Type précis via OAI-PMH (si lien disponible) ---
+    // Le manifest simplifie souvent le type en "image". Pour avoir "photographie", il faut aller chercher la notice OAI.
+    let type = metadata.type || metadata.type_de_document || metadata.format || "Non spécifié";
+
+    const metadataSource = (manifestData.metadata || []).find(m => m.label === "Metadata Source");
+    if (metadataSource && metadataSource.value) {
+        try {
+            const oaiUrl = extractIIIFValue(metadataSource.value);
+            if (oaiUrl && oaiUrl.includes('oai.bnf.fr')) {
+                // On tente de récupérer le XML OAI
+                // Note: fetchWithFallback gère le proxy
+                const oaiXml = await fetchWithFallback(oaiUrl);
+                const parser = new DOMParser();
+                const xmlDoc = parser.parseFromString(oaiXml, "text/xml");
+
+                // On cherche <dc:type xml:lang="fre">
+                const types = xmlDoc.getElementsByTagName('dc:type');
+                for (let t of types) {
+                    if (t.getAttribute('xml:lang') === 'fre') {
+                        const val = t.textContent.toLowerCase();
+                        // On privilégie les types spécifiques
+                        if (['photographie', 'estampe', 'carte', 'manuscrit', 'monnaie', 'objet', 'presse'].includes(val)) {
+                            type = t.textContent; // On garde la casse d'origine ou on capitalise ?
+                            // Capitalize first letter
+                            type = type.charAt(0).toUpperCase() + type.slice(1);
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn("Impossible de récupérer les métadonnées OAI détaillées pour le type:", e);
+        }
+    }
+
+    // 3. Récupérer l'URL du service pour la vignette (première page)
+    let firstImageServiceUrl = null;
+    let pageUris = [];
+
+    let imgWidth = 400;
+    let imgHeight = 300;
+
+    if (pageCount > 0) {
+        pageUris = canvases.map((canvas, index) => {
+            const images = canvas.images || [];
+            const firstResource = images[0] ? images[0].resource : null;
+            const firstService = firstResource ? (firstResource.service || (firstResource.services && firstResource.services[0])) : null;
+            const serviceBase = firstService ? firstService['@id'] : null;
+
+            // Capture dimensions of the first page for the thumbnail aspect ratio
+            if (index === 0) {
+                if (canvas.width && canvas.height) {
+                    imgWidth = canvas.width;
+                    imgHeight = canvas.height;
+                } else if (firstResource && firstResource.width && firstResource.height) {
+                    imgWidth = firstResource.width;
+                    imgHeight = firstResource.height;
+                }
+            }
+
+            if (!firstImageServiceUrl && serviceBase) {
+                firstImageServiceUrl = serviceBase; // Capture le premier service pour la miniature
+            }
+
+            return {
+                id: canvas['@id'],
+                serviceBase: serviceBase,
+            };
+        });
+    }
+
+    const thumbnailUrl = firstImageServiceUrl
+        ? `${firstImageServiceUrl}/full/400,/0/default.jpg`
+        : `${IIIF_IMAGE_BASE}${arkId}/f1/full/400,/0/native.jpg`; // Fallback simple
+
+
+    return {
+        title, creator, date, source, cote, department, type,
+        arkId,
+        pageCount,
+        thumbnailUrl,
+        gallicaPageUrl: `https://gallica.bnf.fr/${arkId}`,
+        pageUris,
+        imgWidth,
+        imgHeight
+    };
+}
+
+/**
+ * Effectue une recherche via l'API SRU de Gallica.
+ * Filtre automatiquement pour ne récupérer que les documents visuels (images, cartes, etc.).
+ * 
+ * @param {string} query - Le terme de recherche.
+ * @param {number} startRecord - L'index de départ (pagination).
+ * @param {number} maxRecords - Le nombre maximum de résultats à récupérer.
+ * @returns {Promise<string>} Le XML brut de la réponse SRU.
+ */
+export async function fetchSRU(query, startRecord, maxRecords) {
+    // Construction de la requête CQL (Contextual Query Language)
+    // On cible tous les champs (gallica all) ET on filtre par type visuel
+    const cqlQuery = `(gallica all "${query}") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+
+    const params = new URLSearchParams({
+        "operation": "searchRetrieve",
+        "version": "1.2",
+        "query": cqlQuery,
+        "maximumRecords": maxRecords,
+        "startRecord": startRecord
+    });
+
+    const sruUrl = `${BASE_SRU_URL}?${params.toString()}`;
+    return await fetchWithFallback(sruUrl);
+}
+
+/**
+ * Parse la réponse XML du SRU pour extraire les identifiants ARK.
+ * 
+ * @param {string} xmlText - Le contenu XML de la réponse SRU.
+ * @returns {Array<string>} Une liste d'identifiants ARK (ex: ["bpt6k...", ...]).
+ */
+export function parseSRUResponse(xmlText) {
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+    const records = xmlDoc.getElementsByTagName('srw:record');
+    const arkIds = [];
+
+    Array.from(records).forEach(record => {
+        const recordData = record.getElementsByTagName('srw:recordData')[0];
+        if (!recordData) return;
+
+        const identifiers = recordData.getElementsByTagName('dc:identifier');
+        let arkId = null;
+
+        // On cherche l'identifiant qui ressemble à un ARK Gallica
+        for (let idNode of identifiers) {
+            const txt = idNode.textContent;
+            if (txt.includes('ark:/12148/')) {
+                const match = txt.match(/(ark:\/12148\/[a-z0-9]+)/);
+                if (match) {
+                    arkId = match[1];
+                    break;
+                }
+            }
+        }
+
+        if (arkId) {
+            arkIds.push(arkId);
+        }
+    });
+
+    return arkIds;
+}
