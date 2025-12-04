@@ -8,20 +8,21 @@
  * GET /api/proxy?url=https%3A%2F%2Fgallica.bnf.fr%2FSRU%3Foperation%3DsearchRetrieve...
  */
 
-export default async function handler(req, res) {
-    // Only allow GET requests
-    if (req.method !== 'GET' && req.method !== 'OPTIONS') {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.status(405).json({ error: 'Method not allowed' });
-        return;
-    }
+module.exports = async (req, res) => {
+    // Set CORS headers for all responses
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS, POST');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
     // Handle CORS preflight
     if (req.method === 'OPTIONS') {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
         res.status(200).end();
+        return;
+    }
+
+    // Only allow GET requests
+    if (req.method !== 'GET') {
+        res.status(405).json({ error: 'Method not allowed' });
         return;
     }
 
@@ -29,19 +30,19 @@ export default async function handler(req, res) {
     const { url } = req.query;
 
     if (!url) {
-        res.setHeader('Access-Control-Allow-Origin', '*');
         res.status(400).json({ error: 'Missing url parameter' });
         return;
     }
 
     // Basic URL validation
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        res.setHeader('Access-Control-Allow-Origin', '*');
         res.status(400).json({ error: 'Invalid URL (must be http:// or https://)' });
         return;
     }
 
     try {
+        console.log(`[Proxy] Fetching: ${url.substring(0, 100)}...`);
+
         // Fetch from target URL with User-Agent
         const response = await fetch(url, {
             headers: {
@@ -55,9 +56,9 @@ export default async function handler(req, res) {
         const contentType = response.headers.get('content-type');
         const data = await response.text();
 
-        // Set CORS headers and response
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        console.log(`[Proxy] Response status: ${response.status}, size: ${data.length} bytes`);
+
+        // Set response headers
         res.setHeader('Content-Type', contentType || 'text/plain');
 
         // Forward relevant headers from target response
@@ -67,15 +68,14 @@ export default async function handler(req, res) {
 
         res.status(response.status).send(data);
     } catch (error) {
-        console.error('[Proxy Error]', error);
-        res.setHeader('Access-Control-Allow-Origin', '*');
+        console.error('[Proxy Error]', error.message);
 
         if (error.name === 'AbortError') {
             res.status(504).json({ error: 'Request timeout' });
-        } else if (error instanceof TypeError && error.message.includes('fetch')) {
-            res.status(502).json({ error: 'Bad gateway: could not reach target URL' });
+        } else if (error instanceof TypeError) {
+            res.status(502).json({ error: `Bad gateway: ${error.message}` });
         } else {
             res.status(500).json({ error: `Proxy error: ${error.message}` });
         }
     }
-}
+};
