@@ -40,39 +40,93 @@ export function extractIIIFValue(field) {
 
 /**
  * Effectue une requête HTTP avec fallback pour CORS.
- * Essaie d'abord le proxy local (dev), puis CORS direct (prod).
- * Tente de parser la réponse en JSON si le header Content-Type le suggère,
- * sinon renvoie le texte brut (ou tente un parse JSON en fallback).
+ * Essaie d'abord le proxy local (dev), puis le proxy Vercel API (prod).
+ * 
+ * Stratégie :
+ * 1. Proxy local (dev) : /proxy/<url>
+ * 2. Proxy API Vercel (prod) : /api/proxy?url=<encoded-url>
+ * 3. Direct fetch (pour les APIs CORS-friendly)
+ * 4. Public CORS proxies (dernier recours)
  * 
  * @param {string} url - L'URL cible à récupérer.
  * @returns {Promise<any>} La réponse parsée (JSON ou texte).
  * @throws {Error} Si la requête échoue.
  */
 export async function fetchWithFallback(url) {
-    // Strategy: Try local proxy first (for dev), then direct fetch (for prod/cors)
     const encodedUrl = encodeURIComponent(url);
-    const proxyUrl = `/proxy/${encodedUrl}`;
-
-    // Try proxy first (local development)
+    
+    // Strategy 1: Try local proxy first (development mode with Python server)
     try {
-        const response = await fetch(proxyUrl);
-        if (response.ok) {
+        const localProxyUrl = `/proxy/${encodedUrl}`;
+        const response = await fetch(localProxyUrl, { mode: 'cors' });
+        if (response.ok && response.status !== 404) {
+            console.debug('[fetch] Using local proxy');
             return await parseResponse(response);
         }
     } catch (e) {
-        // Proxy not available (prod), continue to direct fetch
-        console.debug('Proxy not available, trying direct fetch:', url);
+        console.debug('[fetch] Local proxy unavailable');
     }
 
-    // Fallback: Direct fetch (production with CORS or public APIs)
+    // Strategy 2: Try Vercel API proxy (production mode)
     try {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`Fetch failed with status ${response.status}`);
-        return await parseResponse(response);
-    } catch (error) {
-        console.error(`Erreur fetch (proxy + direct):`, error);
-        throw error;
+        const vercelProxyUrl = `/api/proxy?url=${encodedUrl}`;
+        const response = await fetch(vercelProxyUrl, { mode: 'cors' });
+        if (response.ok) {
+            console.debug('[fetch] Using Vercel API proxy');
+            return await parseResponse(response);
+        }
+    } catch (e) {
+        console.debug('[fetch] Vercel API proxy unavailable:', e.message);
     }
+
+    // Strategy 3: Try direct fetch (may work if API supports CORS)
+    try {
+        const response = await fetch(url, { mode: 'cors' });
+        if (response.ok) {
+            console.debug('[fetch] Direct fetch succeeded (CORS allowed)');
+            return await parseResponse(response);
+        }
+    } catch (e) {
+        console.debug('[fetch] Direct fetch blocked by CORS');
+    }
+
+    // Strategy 4: Try public CORS proxy services as last resort
+    const corsProxies = [
+        `https://cors-anywhere.herokuapp.com/${url}`,
+        `https://api.allorigins.win/get?url=${encodedUrl}`,
+    ];
+
+    for (const corsProxyUrl of corsProxies) {
+        try {
+            console.debug(`[fetch] Attempting public CORS proxy: ${corsProxyUrl.split('/')[2]}`);
+            const response = await fetch(corsProxyUrl, { mode: 'cors' });
+            if (response.ok) {
+                console.debug('[fetch] Using public CORS proxy');
+                
+                // allorigins.win wraps response in { contents: "..." }
+                if (corsProxyUrl.includes('allorigins')) {
+                    const data = await response.json();
+                    if (data.contents) {
+                        try {
+                            return JSON.parse(data.contents);
+                        } catch {
+                            return data.contents;
+                        }
+                    }
+                }
+                
+                return await parseResponse(response);
+            }
+        } catch (e) {
+            console.debug(`[fetch] CORS proxy failed: ${e.message}`);
+            continue;
+        }
+    }
+
+    // All strategies failed
+    const error = new Error(`Failed to fetch ${url}: All proxy strategies exhausted`);
+    console.error('[fetch]', error.message);
+    throw error;
 }
 
 /**
