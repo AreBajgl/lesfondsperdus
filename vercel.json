@@ -1,4 +1,16 @@
 {
-  "buildCommand": "npm install",
-  "installCommand": "npm install"
+  "version": 2,
+  "builds": [
+    { "src": "api/**/*.js", "use": "@vercel/node" },
+    { "src": "index.html", "use": "@vercel/static" },
+    { "src": "css/**", "use": "@vercel/static" },
+    { "src": "js/**", "use": "@vercel/static" },
+    { "src": "assets/**", "use": "@vercel/static" },
+    { "src": "site.webmanifest", "use": "@vercel/static" }
+  ],
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/$1.js" },
+    { "src": "/proxy/(.*)", "dest": "/api/proxy?url=$1" },
+    { "src": "/(.*)", "dest": "/index.html" }
+  ]
 }
