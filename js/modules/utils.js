@@ -39,7 +39,8 @@ export function extractIIIFValue(field) {
 }
 
 /**
- * Effectue une requête HTTP via le proxy local pour contourner les CORS.
+ * Effectue une requête HTTP avec fallback pour CORS.
+ * Essaie d'abord le proxy local (dev), puis CORS direct (prod).
  * Tente de parser la réponse en JSON si le header Content-Type le suggère,
  * sinon renvoie le texte brut (ou tente un parse JSON en fallback).
  * 
@@ -48,32 +49,50 @@ export function extractIIIFValue(field) {
  * @throws {Error} Si la requête échoue.
  */
 export async function fetchWithFallback(url) {
+    // Strategy: Try local proxy first (for dev), then direct fetch (for prod/cors)
     const encodedUrl = encodeURIComponent(url);
-    // Utilisation du proxy local Python (server.py)
     const proxyUrl = `/proxy/${encodedUrl}`;
 
+    // Try proxy first (local development)
     try {
         const response = await fetch(proxyUrl);
-        if (!response.ok) throw new Error(`Proxy failed with status ${response.status}`);
-
-        const contentType = response.headers.get("content-type");
-
-        // Détection automatique du JSON
-        if (contentType && (contentType.includes("application/json") || contentType.includes("application/ld+json"))) {
-            return await response.json();
+        if (response.ok) {
+            return await parseResponse(response);
         }
+    } catch (e) {
+        // Proxy not available (prod), continue to direct fetch
+        console.debug('Proxy not available, trying direct fetch:', url);
+    }
 
-        const text = await response.text();
-
-        // Fallback : On essaie quand même de parser en JSON
-        // (Gallica envoie parfois des headers incorrects ou on a raté un cas)
-        try {
-            return JSON.parse(text);
-        } catch (e) {
-            return text;
-        }
+    // Fallback: Direct fetch (production with CORS or public APIs)
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Fetch failed with status ${response.status}`);
+        return await parseResponse(response);
     } catch (error) {
-        console.error(`Erreur fetch via proxy local:`, error);
+        console.error(`Erreur fetch (proxy + direct):`, error);
         throw error;
+    }
+}
+
+/**
+ * Helper: parse response as JSON or text based on Content-Type
+ */
+async function parseResponse(response) {
+    const contentType = response.headers.get("content-type");
+
+    // Détection automatique du JSON
+    if (contentType && (contentType.includes("application/json") || contentType.includes("application/ld+json"))) {
+        return await response.json();
+    }
+
+    const text = await response.text();
+
+    // Fallback : On essaie quand même de parser en JSON
+    // (Gallica envoie parfois des headers incorrects ou on a raté un cas)
+    try {
+        return JSON.parse(text);
+    } catch (e) {
+        return text;
     }
 }

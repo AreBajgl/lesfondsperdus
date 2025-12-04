@@ -314,48 +314,6 @@ function openImageModal(itemIndex) {
         // Continue to open modal with enriched item
         _openModalWithItem(itemIndex);
     })();
-    return; // we'll open modal after the async fetch resolves
-
-    state.currentIndex = itemIndex;
-    state.currentPage = 1;
-    state.activeItem = item;
-
-    const modal = document.getElementById('imageModal');
-    const modalImage = document.getElementById('modalImage');
-    const modalTitle = document.getElementById('modalTitle');
-    const modalCreator = document.getElementById('modalCreator');
-    const modalDate = document.getElementById('modalDate');
-    const modalType = document.getElementById('modalType');
-    const modalSource = document.getElementById('modalSource');
-    const modalCote = document.getElementById('modalCote');
-    const modalCounter = document.getElementById('modalCounter');
-    const modalGallicaLink = document.getElementById('modalGallicaLink');
-    const modalHDLink = document.getElementById('modalHDLink');
-    const pageCounter = document.getElementById('pageCounter');
-
-    // Affichage de la modale
-    if (modal) modal.classList.remove('hidden');
-
-    // Mise à jour des métadonnées
-    if (modalTitle) modalTitle.textContent = item.title || 'Sans titre';
-    if (modalCreator) modalCreator.textContent = item.creator || 'Inconnu';
-    if (modalDate) modalDate.textContent = item.date || 'Non spécifié';
-    if (modalType) modalType.textContent = item.type || 'Non spécifié';
-    if (modalSource) modalSource.textContent = item.source || 'Bibliothèque nationale de France';
-    if (modalCote) modalCote.textContent = item.cote || 'Non spécifié';
-    if (modalCounter) modalCounter.textContent = `${itemIndex + 1} / ${state.items.length}`;
-    if (modalGallicaLink) modalGallicaLink.href = item.gallicaPageUrl || '#';
-
-    // Affichage de la première page
-    updateModalImage();
-
-    // Mise à jour de l'état des boutons de navigation entre résultats
-    updateResultNavigationButtons();
-
-    // Mise à jour du compteur de pages
-    if (pageCounter && item.pageCount) {
-        pageCounter.textContent = `Page ${state.currentPage} / ${item.pageCount}`;
-    }
 }
 
 // Helper: open modal using the (possibly enriched) item in state.items
