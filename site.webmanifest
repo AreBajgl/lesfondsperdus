@@ -1,0 +1,15 @@
+{
+  "name": "Les Fonds Perdus",
+  "short_name": "FondsPerdus",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070812",
+  "theme_color": "#1a1a1a",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

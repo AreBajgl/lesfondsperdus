@@ -139,6 +139,11 @@ export async function fetchManifestData(arkId) {
         ? `${firstImageServiceUrl}/full/400,/0/default.jpg`
         : `${IIIF_IMAGE_BASE}${arkId}/f1/full/400,/0/native.jpg`; // Fallback simple
 
+    // LQIP: very small preview used for blur-up (improves perceived speed)
+    const lqipUrl = firstImageServiceUrl
+        ? `${firstImageServiceUrl}/full/40,/0/default.jpg`
+        : `${IIIF_IMAGE_BASE}${arkId}/f1/full/40,/0/native.jpg`;
+
 
     return {
         title, creator, date, source, cote, department, type,
@@ -149,6 +154,7 @@ export async function fetchManifestData(arkId) {
         pageUris,
         imgWidth,
         imgHeight
+        ,lqipUrl
     };
 }
 
@@ -190,6 +196,15 @@ export function parseSRUResponse(xmlText) {
     const records = xmlDoc.getElementsByTagName('srw:record');
     const arkIds = [];
 
+    // Try to read the total number of results (SRU returns <srw:numberOfRecords>)
+    let totalRecords = null;
+    const numNodes = xmlDoc.getElementsByTagName('srw:numberOfRecords');
+    if (numNodes && numNodes.length > 0) {
+        const txt = numNodes[0].textContent;
+        const n = parseInt(txt, 10);
+        if (!isNaN(n)) totalRecords = n;
+    }
+
     Array.from(records).forEach(record => {
         const recordData = record.getElementsByTagName('srw:recordData')[0];
         if (!recordData) return;
@@ -214,5 +229,46 @@ export function parseSRUResponse(xmlText) {
         }
     });
 
-    return arkIds;
+    return { arkIds, totalRecords };
+}
+
+/**
+ * Parse la réponse SRU pour extraire des suggestions (titre + ark).
+ * Retourne un tableau d'objets { ark, title } limités aux enregistrements trouvés.
+ */
+export function parseSRUSuggestions(xmlText) {
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(xmlText, 'text/xml');
+    const records = xmlDoc.getElementsByTagName('srw:record');
+
+    const suggestions = [];
+
+    Array.from(records).forEach(record => {
+        const recordData = record.getElementsByTagName('srw:recordData')[0];
+        if (!recordData) return;
+
+        const identifiers = recordData.getElementsByTagName('dc:identifier');
+        let arkId = null;
+        for (let idNode of identifiers) {
+            const txt = idNode.textContent;
+            if (txt.includes('ark:/12148/')) {
+                const match = txt.match(/(ark:\/12148\/[a-z0-9]+)/);
+                if (match) {
+                    arkId = match[1];
+                    break;
+                }
+            }
+        }
+
+        // Try to get a dc:title
+        let title = '';
+        const titles = recordData.getElementsByTagName('dc:title');
+        if (titles && titles.length > 0) {
+            title = titles[0].textContent.trim();
+        }
+
+        if (arkId) suggestions.push({ ark: arkId, title: title || arkId });
+    });
+
+    return suggestions;
 }

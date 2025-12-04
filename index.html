@@ -4,46 +4,69 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gallica Cosmos IIIF</title>
-    <!-- Tailwind CSS via CDN pour le prototypage rapide -->
+    <title>Les Fonds Perdus</title>
+    <meta name="theme-color" content="#1a1a1a">
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="shortcut icon" href="/assets/favicon.svg">
+    <link rel="apple-touch-icon" href="/assets/favicon.svg">
+    <link rel="manifest" href="/site.webmanifest">
+
+    <!-- Fonts & tooling (preconnect + preload for performance) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&display=swap" as="style">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- FontAwesome pour les icônes -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <!-- Open Graph / Twitter -->
+    <meta property="og:title" content="Les Fonds Perdus">
+    <meta property="og:description" content="Explorer les images des collections numérisées de la Bibliothèque nationale de France.">
+    <meta property="og:image" content="/assets/og-image.svg">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Les Fonds Perdus">
+    <meta name="twitter:description" content="Explorer les images des collections numérisées de la Bibliothèque nationale de France.">
+    <meta name="twitter:image" content="/assets/og-image.svg">
     <!-- Styles personnalisés -->
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=3">
 </head>
 
-<body class="min-h-screen flex flex-col overflow-x-hidden">
+<body class="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a]">
 
     <!-- ================= HEADER & SEARCH BAR ================= -->
     <!-- En-tête flottant avec barre de recherche -->
-    <div
-        class="fixed top-0 left-0 right-0 z-40 px-4 py-4 bg-gradient-to-b from-[#09090b] via-[#09090b]/90 to-transparent pb-12 pointer-events-none">
-        <div class="max-w-2xl mx-auto pointer-events-auto">
-            <div class="relative group">
-                <label for="searchInput" class="sr-only">Rechercher sur Gallica</label>
-                <input type="text" id="searchInput" placeholder="Rechercher sur Gallica..."
-                    class="w-full bg-[#18181b] text-gray-200 pl-12 pr-4 py-3 border border-[#27272a] rounded-lg focus:border-gray-500 focus:outline-none focus:ring-0 transition-all shadow-lg placeholder-gray-600"
-                    onkeypress="handleEnter(event)">
-                <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500 group-focus-within:text-white transition-colors"
-                    aria-hidden="true"></i>
-                <button onclick="initNewSearch()"
-                    class="absolute right-2 top-1/2 transform -translate-y-1/2 text-gray-500 hover:text-white p-2 transition"
-                    aria-label="Lancer la recherche">
-                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
-                </button>
+    <header class="fixed inset-x-0 top-0 z-50 backdrop-blur-md bg-gradient-to-b from-black/60 to-transparent border-b border-white/3">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-6">
+            <div class="flex items-center gap-4">
+                <a href="/" onclick="resetSearch(); return false;" class="flex items-baseline gap-3">
+                    <span class="site-title text-2xl font-extrabold text-white">Les Fonds Perdus</span>
+                </a>
             </div>
+
+            <div class="flex-1 max-w-2xl">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input id="searchInput" type="text" placeholder="Rechercher dans les collections..." class="w-full pl-12 pr-4 py-3 rounded-full bg-white/5 text-white placeholder-gray-400 border border-white/6 focus:border-amber-400 focus:ring-0 transition shadow-lg">
+                    <button id="searchBtn" class="absolute right-2 top-1/2 -translate-y-1/2 bg-amber-500 text-black px-3 py-1.5 rounded-full font-semibold">Recherche</button>
+                </div>
+            </div>
+
+            <nav class="flex items-center gap-4">
+            </nav>
         </div>
-    </div>
+    </header>
 
     <!-- ================= MAIN CONTENT AREA ================= -->
-    <main class="container mx-auto px-4 pt-24 pb-12 flex-grow w-full max-w-[1600px]">
+    <main class="container mx-auto px-4 pt-32 pb-12 flex-grow w-full max-w-[1600px]">
         <!-- Zone d'affichage des erreurs -->
         <div id="errorMessage"
             class="hidden max-w-lg mx-auto text-center text-red-400 bg-red-900/20 border border-red-900/50 px-4 py-3 mb-8 text-sm rounded-lg"
             role="alert">
         </div>
 
+        <!-- Résumé & Grille de résultats -->
+        <div id="resultsInfo" class="max-w-2xl mx-auto text-center text-gray-400 text-sm mb-4">0 résultats</div>
         <!-- Grille de résultats -->
         <div id="resultsGrid">
             <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
@@ -63,17 +86,24 @@
             Fin des résultats
         </div>
 
-        <!-- État de bienvenue (affiché au démarrage) -->
-        <div id="welcomeState" class="flex flex-col items-center justify-center min-h-[50vh] text-gray-500">
-            <i class="fas fa-meteor text-4xl mb-4 opacity-50" aria-hidden="true"></i>
-            <h2 class="text-xl font-semibold mb-2">Bienvenue sur Gallica Cosmos IIIF</h2>
-            <p>Saisissez un terme de recherche ci-dessus pour commencer l'exploration.</p>
-        </div>
+        <!-- HERO: design contemporain, visuel large et CTA visible -->
+        <section id="hero" class="pt-28 pb-12">
+            <div class="max-w-6xl mx-auto px-4 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                <div class="order-2 md:order-1">
+                    <h2 class="text-4xl md:text-5xl font-extrabold text-white mb-4" style="font-family: 'Playfair Display', serif;">Les Fonds Perdus</h2>
+                    <p class="text-lg text-gray-300 mb-6 max-w-xl">Explorer les images des collections numérisées de la Bibliothèque nationale de France. Parcourez, partagez et découvrez des trésors visuels numérisés.</p>
+                    <div class="flex gap-4">
+                        <!-- Recherche principale uniquement (CTA supprimés pour simplification) -->
+                    </div>
+                </div>
+                <!-- Visuel retiré (image aléatoire supprimée) -->
+            </div>
+        </section>
     </main>
 
     <!-- ================= MODALE COSMOS (VIEWER) ================= -->
     <div id="imageModal"
-        class="fixed inset-0 z-50 hidden bg-[#09090b]/98 backdrop-blur-sm flex items-center justify-center p-0 md:p-8"
+        class="fixed inset-0 z-50 hidden bg-[#1a1a1a]/98 backdrop-blur-sm flex items-center justify-center p-0 md:p-8"
         onclick="handleClickOutside(event)" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
 
         <!-- Bouton fermer (Mobile) -->
@@ -84,7 +114,7 @@
         </button>
 
         <div
-            class="relative w-full h-full max-w-7xl flex flex-col md:flex-row overflow-hidden bg-[#09090b] shadow-2xl border border-[#27272a] rounded-lg">
+            class="relative w-full h-full max-w-7xl flex flex-col md:flex-row overflow-hidden bg-[#1a1a1a] shadow-2xl border border-[#27272a] rounded-lg">
 
             <!-- Zone Image (Gauche/Centre) -->
             <div
@@ -95,17 +125,20 @@
                     <img id="modalImage" data-src="" src="" alt=""
                         class="max-w-full max-h-full object-contain opacity-0 transition-opacity duration-500">
 
-                    <!-- Navigation PAGES (Overlay sur l'image - apparaît au hover) -->
-                    <button id="prevPageBtn"
-                        class="absolute left-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white p-3 rounded-full backdrop-blur-sm transition opacity-0 group-hover/image:opacity-100 disabled:opacity-0 disabled:pointer-events-none z-20"
-                        onclick="handlePageNavigation(-1); event.stopPropagation();" aria-label="Page précédente">
-                        <i class="fas fa-chevron-left" aria-hidden="true"></i>
-                    </button>
-                    <button id="nextPageBtn"
-                        class="absolute right-4 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/80 text-white p-3 rounded-full backdrop-blur-sm transition opacity-0 group-hover/image:opacity-100 disabled:opacity-0 disabled:pointer-events-none z-20"
-                        onclick="handlePageNavigation(1); event.stopPropagation();" aria-label="Page suivante">
-                        <i class="fas fa-chevron-right" aria-hidden="true"></i>
-                    </button>
+                    <!-- Navigation PAGES (Bas de l'image avec indicateur) -->
+                    <div id="pageNavContainer" class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-black/50 backdrop-blur-sm rounded-full px-4 py-2 opacity-0 group-hover/image:opacity-100 transition-opacity z-20">
+                        <button id="prevPageBtn"
+                            class="text-white hover:text-yellow-400 p-2 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed"
+                            onclick="handlePageNavigation(-1); event.stopPropagation();" aria-label="Page précédente">
+                            <i class="fas fa-chevron-left text-sm" aria-hidden="true"></i>
+                        </button>
+                        <span id="pageIndicator" class="text-white text-xs font-semibold min-w-12 text-center">1/1</span>
+                        <button id="nextPageBtn"
+                            class="text-white hover:text-yellow-400 p-2 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed"
+                            onclick="handlePageNavigation(1); event.stopPropagation();" aria-label="Page suivante">
+                            <i class="fas fa-chevron-right text-sm" aria-hidden="true"></i>
+                        </button>
+                    </div>
 
                     <div id="modalImageLoader" class="absolute inset-0 flex items-center justify-center">
                         <div class="loader"></div>
@@ -177,29 +210,36 @@
                         <div>
                             <h3 class="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Cote</h3>
                             <p id="modalCote"
-                                class="text-gray-400 font-mono text-xs bg-[#09090b] p-2 border border-[#27272a] inline-block rounded-md">
+                                class="text-gray-400 font-mono text-xs bg-[#1a1a1a] p-2 border border-[#27272a] inline-block rounded-md">
                             </p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Navigation RÉSULTATS (Flèches latérales de la lightbox) -->
+            <!-- Navigation RÉSULTATS (Flèches simples) -->
             <button id="prevResultBtn"
-                class="absolute left-4 top-1/2 -translate-y-1/2 bg-white/10 hover:bg-white/20 text-white p-4 rounded-full backdrop-blur-sm transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
-                onclick="navigateResult(-1); event.stopPropagation();" aria-label="Résultat précédent">
-                <i class="fas fa-chevron-left text-xl" aria-hidden="true"></i>
+                class="absolute left-2 top-1/2 -translate-y-1/2 text-white hover:text-amber-400 text-2xl transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
+                onclick="navigateResult(-1); event.stopPropagation();" aria-label="Résultat précédent" title="Résultat précédent">
+                <i class="fas fa-chevron-left" aria-hidden="true"></i>
             </button>
             <button id="nextResultBtn"
-                class="absolute right-4 top-1/2 -translate-y-1/2 bg-white/10 hover:bg-white/20 text-white p-4 rounded-full backdrop-blur-sm transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
-                onclick="navigateResult(1); event.stopPropagation();" aria-label="Résultat suivant">
-                <i class="fas fa-chevron-right text-xl" aria-hidden="true"></i>
+                class="absolute right-2 top-1/2 -translate-y-1/2 text-white hover:text-amber-400 text-2xl transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
+                onclick="navigateResult(1); event.stopPropagation();" aria-label="Résultat suivant" title="Résultat suivant">
+                <i class="fas fa-chevron-right" aria-hidden="true"></i>
             </button>
+
+            <!-- Indicateur de résultat courant (position bas à droite) -->
+            <div class="absolute bottom-4 right-4 bg-black/60 backdrop-blur-sm text-white px-3 py-2 text-xs rounded-lg font-semibold z-30">
+                <span id="resultIndicator">1 / ?</span>
+            </div>
         </div>
     </div>
 
     <!-- Script Principal -->
-    <script type="module" src="js/main.js"></script>
+    <!-- avoid caching old module in dev by adding a short version param when we update code -->
+    <script type="module" src="js/main.js?v=9"></script>
+    <!-- Hero script & modal removed (image aléatoire supprimée) -->
 </body>
 
 </html>

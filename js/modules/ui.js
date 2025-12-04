@@ -1,3 +1,5 @@
+import { startLoadingMessages, stopLoadingMessages } from './loadingMessages.js';
+
 /**
  * Vide la grille de résultats et réinitialise ses classes.
  */
@@ -10,6 +12,94 @@ export function clearResults() {
 }
 
 /**
+ * Met à jour l'affichage du compteur de résultats.
+ * @param {number|null} total - Nombre total retourné par SRU (peut être null si inconnu)
+ * @param {number} loaded - Nombre d'items actuellement chargés/dans le DOM
+ */
+export function updateResultsCount(total, loaded) {
+    const el = document.getElementById('resultsInfo');
+    if (!el) return;
+
+    if (total && !isNaN(total)) {
+        el.textContent = `Résultats : ${loaded} / ${total}`;
+    } else {
+        el.textContent = `Résultats : ${loaded}`;
+    }
+}
+
+/**
+ * Met à jour le badge de page d'une carte (si item a plusieurs pages).
+ * @param {number} index - Index dans state.items
+ * @param {number} pageCount - Nombre de pages
+ */
+export function updateCardPageCount(index, pageCount) {
+    const grid = document.getElementById('resultsGrid');
+    if (!grid) return;
+
+    const card = grid.querySelector(`.masonry-item[data-index="${index}"]`);
+    if (!card) return;
+
+    // Check for existing badge
+    let badge = card.querySelector('.page-count-badge');
+    if (pageCount && pageCount > 1) {
+        const html = `<div class="page-count-badge"><i class="fas fa-images"></i> ${pageCount}</div>`;
+        if (badge) {
+            badge.outerHTML = html;
+        } else {
+            const wrapper = card.querySelector('.masonry-img-wrapper');
+            if (wrapper) wrapper.insertAdjacentHTML('afterbegin', html);
+        }
+    } else {
+        // remove badge if exists
+        if (badge) badge.remove();
+    }
+}
+
+/**
+ * Affiche la liste de suggestions sous la barre de recherche.
+ * @param {Array<{ark:string,title:string}>} suggestions
+ */
+export function showSearchSuggestions(suggestions) {
+    const container = document.getElementById('searchSuggestions');
+    if (!container) return;
+
+    container.innerHTML = '';
+    if (!suggestions || suggestions.length === 0) {
+        container.classList.add('hidden');
+        return;
+    }
+
+    suggestions.forEach(s => {
+        const div = document.createElement('div');
+        div.className = 'search-suggestion-item';
+        div.tabIndex = 0;
+        div.innerHTML = `<div class="search-suggestion-title">${escapeHtml(s.title)}</div><div class="search-suggestion-sub">${escapeHtml(s.ark)}</div>`;
+        div.addEventListener('click', () => {
+            // Dispatch a custom event so main.js can handle selection
+            const evt = new CustomEvent('suggestion:selected', { detail: s });
+            document.dispatchEvent(evt);
+        });
+        container.appendChild(div);
+    });
+
+    container.classList.remove('hidden');
+}
+
+export function clearSearchSuggestions() {
+    const container = document.getElementById('searchSuggestions');
+    if (!container) return;
+    container.innerHTML = '';
+    container.classList.add('hidden');
+}
+
+// small helper to avoid raw HTML injection when using innerHTML
+function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, s => {
+        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[s];
+    });
+}
+
+/**
  * Affiche ou masque le loader de défilement infini.
  * @param {boolean} show - Vrai pour afficher, Faux pour masquer.
  */
@@ -18,6 +108,14 @@ export function showLoader(show) {
     if (loader) {
         if (show) loader.classList.remove('hidden');
         else loader.classList.add('hidden');
+    }
+    
+    // Gérer les messages d'attente ludiques
+    if (show) {
+        const loaderText = document.getElementById('loaderText');
+        startLoadingMessages(loaderText);
+    } else {
+        stopLoadingMessages();
     }
 }
 
@@ -44,11 +142,22 @@ export function displayImageGrid(items, startIndex = 0) {
     const grid = document.getElementById('resultsGrid');
     if (!grid) return;
 
-    // Configuration de la grille en mode masonry
+    // Configuration de la grille en mode masonry (grid-based)
     grid.className = 'masonry-grid';
 
-    items.forEach((item, localIndex) => {
-        const globalIndex = startIndex + localIndex;
+    // Responsive columns count — same breakpoints as CSS
+    function getCols() {
+        const w = window.innerWidth;
+        if (w <= 480) return 1;
+        if (w <= 768) return 2;
+        if (w <= 1024) return 3;
+        return 4;
+    }
+
+    const cols = getCols();
+
+    // Build and return a single card element
+    function buildCard(item, globalIndex) {
         const card = document.createElement('div');
         // Style de la carte : fond sombre, bordure subtile, ombre au survol
         card.className = 'masonry-item bg-[#18181b] rounded-lg overflow-hidden shadow-lg border border-[#27272a]';
@@ -58,14 +167,18 @@ export function displayImageGrid(items, startIndex = 0) {
             ? `<div class="page-count-badge"><i class="fas fa-images"></i> ${item.pageCount}</div>`
             : '';
 
-        // Injection du HTML de la carte - UNIQUEMENT L'IMAGE
-        // On n'utilise PAS aspect-ratio pour permettre la hauteur naturelle
+        // Injection du HTML de la carte
+        const w = item.imgWidth || 400;
+        const h = item.imgHeight || 300;
+
+        // For the row-by-row layout we use the fixed height provided by CSS.
+        // When we lack width/height metadata keep fallback class to keep ratio behavior.
         card.innerHTML = `
-            <div class="relative overflow-hidden bg-gray-800">
+            <div class="masonry-img-wrapper ${(!w || !h) ? 'fallback' : ''}">
                 ${pageCountBadge}
+                ${item.lqipUrl ? `<img src="${item.lqipUrl}" alt="${item.title}" class="masonry-lqip" aria-hidden="true" />` : ''}
                 <img src="${item.thumbnailUrl}" alt="${item.title}" 
-                     class="w-full h-auto object-cover transition-transform duration-500"
-                     loading="lazy">
+                     class="masonry-img" loading="lazy" width="${w}" height="${h}" />
             </div>
         `;
 
@@ -74,8 +187,70 @@ export function displayImageGrid(items, startIndex = 0) {
             openModal(globalIndex);
         });
 
-        grid.appendChild(card);
-    });
+        // expose the index as a dataset attr so the main code can observe / prefetch
+        card.dataset.index = String(globalIndex);
+
+        // Gestion du chargement pour éviter les sauts : on applique la classe loaded quand l'image est prête
+        const imgEl = card.querySelector('.masonry-img');
+        if (imgEl) {
+            // If the browser already has the image cached -> mark loaded immediately
+            if (imgEl.complete && imgEl.naturalWidth !== 0) {
+                imgEl.classList.add('loaded');
+                // hide lqip if present
+                const lq = card.querySelector('.masonry-lqip');
+                if (lq) lq.classList.add('hidden');
+            } else {
+                // Use decode when available for a smooth swap
+                const loader = new Image();
+                loader.src = imgEl.src;
+                // If decode supported, wait for the decode step to ensure the image is ready to paint
+                const whenReady = (loader.decode) ? loader.decode() : new Promise(res => loader.onload = res);
+                whenReady.then(() => {
+                    imgEl.classList.add('loaded');
+                    const lq = card.querySelector('.masonry-lqip');
+                    if (lq) {
+                        // fade out lqip
+                        lq.classList.add('hidden');
+                        // remove the element after transition to free memory
+                        setTimeout(() => lq.remove(), 350);
+                    }
+                }).catch(() => {
+                    imgEl.classList.add('loaded');
+                });
+
+                // Safety: also attach an onerror in case loading fails
+                loader.onerror = () => {
+                    const lq = card.querySelector('.masonry-lqip');
+                    if (lq) lq.classList.add('hidden');
+                    // Replace with a small SVG placeholder so the grid remains visible
+                    const placeholderSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect fill='#0b0c10' width='100%' height='100%'/><text x='50%' y='50%' fill='#6b7280' font-size='18' text-anchor='middle' dominant-baseline='middle'>Image indisponible</text></svg>`;
+                    imgEl.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(placeholderSvg);
+                    imgEl.classList.add('loaded');
+                };
+                // Also handle the real <img> onerror to provide the same fallback
+                imgEl.onerror = () => {
+                    const lq = card.querySelector('.masonry-lqip');
+                    if (lq) lq.classList.add('hidden');
+                    const placeholderSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect fill='#0b0c10' width='100%' height='100%'/><text x='50%' y='50%' fill='#6b7280' font-size='18' text-anchor='middle' dominant-baseline='middle'>Image indisponible</text></svg>`;
+                    imgEl.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(placeholderSvg);
+                    imgEl.classList.add('loaded');
+                };
+            }
+        }
+
+        return card;
+    }
+
+    // Append items in full rows (grouped by `cols`) — this produces a row-by-row render
+    for (let i = 0; i < items.length; i += cols) {
+        const chunk = items.slice(i, i + cols);
+        const frag = document.createDocumentFragment();
+        for (let j = 0; j < chunk.length; j++) {
+            const globalIndex = startIndex + i + j;
+            frag.appendChild(buildCard(chunk[j], globalIndex));
+        }
+        grid.appendChild(frag);
+    }
 }
 
 /**
