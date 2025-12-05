@@ -53,9 +53,12 @@ async function initNewSearch() {
     // Masquer la baseline et l'état de bienvenue
     const baselineText = document.getElementById('baselineText');
     if (baselineText) baselineText.classList.add('hidden');
-    
+
     const welcomeState = document.getElementById('welcomeState');
     if (welcomeState) welcomeState.classList.add('hidden');
+
+    const hero = document.getElementById('hero');
+    if (hero) hero.classList.add('collapsed');
 
     // Masquer les erreurs précédentes
     const errorMessage = document.getElementById('errorMessage');
@@ -717,6 +720,12 @@ async function restoreStateFromURL() {
     if (searchInput) {
         searchInput.value = urlState.search;
     }
+
+    const baselineText = document.getElementById('baselineText');
+    if (baselineText) baselineText.classList.add('hidden');
+
+    const hero = document.getElementById('hero');
+    if (hero) hero.classList.add('collapsed');
     
     // Effectuer la recherche
     state.query = urlState.search;
@@ -854,6 +863,11 @@ function resetSearch() {
     const baselineText = document.getElementById('baselineText');
     if (baselineText) {
         baselineText.classList.remove('hidden');
+    }
+
+    const hero = document.getElementById('hero');
+    if (hero) {
+        hero.classList.remove('collapsed');
     }
     
     const errorMessage = document.getElementById('errorMessage');
