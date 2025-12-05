@@ -5,6 +5,27 @@ import { getURLState, updateURL, setupHistoryListener } from './modules/urlState
 
 console.log("[Main] Script loaded. Waiting for user interaction.");
 
+const HERO_ARKS = [
+    'ark:/12148/btv1b10025648h/f21',
+    'ark:/12148/btv1b53212998g',
+    'ark:/12148/btv1b53036366h',
+    'ark:/12148/btv1b105153955/f45',
+    'ark:/12148/bpt6k8566460/f409',
+    'ark:/12148/btv1b105806034',
+    'ark:/12148/btv1b53293954v',
+    'ark:/12148/btv1b52506706r/f792'
+];
+
+function setRandomHeroBackdrop() {
+    const hero = document.getElementById('heroBackdrop');
+    if (!hero || HERO_ARKS.length === 0) return;
+
+    const pick = HERO_ARKS[Math.floor(Math.random() * HERO_ARKS.length)];
+    const normalized = pick.replace(/^ark:\/\/12148\//, '');
+    const url = `https://gallica.bnf.fr/iiif/${normalized}/full/2000,/0/native.jpg`;
+    hero.style.backgroundImage = `url('${url}')`;
+}
+
 /**
  * Lance une nouvelle recherche.
  * 1. Récupère la requête utilisateur.
@@ -859,3 +880,7 @@ window.navigateResult = navigateResult;
 window.copyCurrentArk = copyCurrentArk;
 window.handleClickOutside = handleClickOutside;
 window.resetSearch = resetSearch;
+
+document.addEventListener('DOMContentLoaded', () => {
+    setRandomHeroBackdrop();
+});

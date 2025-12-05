@@ -158,7 +158,7 @@ export function displayImageGrid(items, startIndex = 0) {
     function buildCard(item, globalIndex) {
         const card = document.createElement('div');
         // Style de la carte : fond sombre, bordure subtile, ombre au survol
-        card.className = 'masonry-item bg-[#18181b] rounded-lg overflow-hidden shadow-lg border border-[#27272a]';
+        card.className = 'masonry-item';
 
         // Badge pour le nombre de pages (si > 1)
         const pageCountBadge = item.pageCount && item.pageCount > 1

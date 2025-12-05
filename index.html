@@ -14,8 +14,8 @@
     <!-- Fonts & tooling (preconnect + preload for performance) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&family=Playfair+Display:ital,wght@1,600&display=swap" as="style">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" as="style">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS + custom styles (fully compiled) -->
     <link href="css/tailwind-compiled.css?v=5" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
@@ -33,70 +33,82 @@
 
 <body class="min-h-screen flex flex-col overflow-x-hidden bg-white text-slate-900">
 
+    <div id="heroBackdrop" class="hero-backdrop" aria-hidden="true"></div>
+
     <!-- ================= HEADER & SEARCH BAR ================= -->
-    <!-- En-tête flottant avec barre de recherche -->
-    <header class="fixed inset-x-0 top-0 z-50 backdrop-blur-md bg-white/90 border-b border-slate-200 shadow-sm">
-        <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-6 text-slate-900">
-            <div class="flex items-center gap-4">
-                <a href="/" onclick="resetSearch(); return false;" class="flex items-baseline gap-3">
-                    <span class="site-title text-2xl font-semibold text-slate-900">Les Fonds Perdus</span>
-                </a>
-            </div>
+    <header class="site-header">
+        <div class="site-header__inner">
+            <a href="/" onclick="resetSearch(); return false;" class="brand">Les Fonds Perdus</a>
 
-            <div class="flex-1 max-w-2xl">
-                <div class="relative">
-                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                    <input id="searchInput" type="text" placeholder="Rechercher dans les collections..." class="w-full pl-12 pr-4 py-3 rounded-full bg-slate-100 text-slate-900 placeholder-slate-400 border border-slate-200 focus:border-amber-400 focus:ring-0 transition shadow-sm">
-                    <button id="searchBtn" class="absolute right-2 top-1/2 -translate-y-1/2 bg-amber-500 text-black px-3 py-1.5 rounded-full font-semibold shadow">Recherche</button>
-                </div>
+            <div class="site-search">
+                <i class="fas fa-search search-icon" aria-hidden="true"></i>
+                <input id="searchInput" type="text" placeholder="Rechercher dans les collections..." class="search-input">
+                <button id="searchBtn" class="search-button">Rechercher</button>
+                <div id="searchSuggestions" class="search-suggestions hidden"></div>
             </div>
-
-            <nav class="flex items-center gap-4">
-            </nav>
         </div>
     </header>
 
     <!-- ================= MAIN CONTENT AREA ================= -->
-    <main class="container mx-auto px-4 pt-32 pb-12 flex-grow w-full max-w-[1600px]">
-        <!-- Zone d'affichage des erreurs -->
-        <div id="errorMessage"
-            class="hidden max-w-lg mx-auto text-center text-red-400 bg-red-900/20 border border-red-900/50 px-4 py-3 mb-8 text-sm rounded-lg"
-            role="alert">
-        </div>
-
-        <!-- Résumé & Grille de résultats -->
-        <div id="resultsInfo" class="max-w-2xl mx-auto text-center text-gray-400 text-sm mb-4">0 résultats</div>
-        <!-- Grille de résultats -->
-        <div id="resultsGrid">
-            <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
-        </div>
-
-        <!-- Sentinelle pour l'IntersectionObserver (Infinite Scroll) -->
-        <div id="scrollSentinel" class="h-4 w-full mt-8"></div>
-
-        <!-- Loader de défilement -->
-        <div id="scrollLoader" class="hidden py-12 flex flex-col items-center justify-center opacity-50" role="status">
-            <div class="loader mb-2"></div>
-            <p id="loaderText" class="text-xs text-gray-500 min-h-[1.5rem] text-center">Chargement de la suite...</p>
-        </div>
-
-        <!-- Indicateur de fin de résultats -->
-        <div id="endOfResults" class="hidden py-12 text-center text-gray-600 text-sm">
-            Fin des résultats
-        </div>
-
-        <!-- HERO: design contemporain, visuel large et CTA visible -->
-        <section id="hero" class="pt-28 pb-12">
-            <div class="max-w-6xl mx-auto px-4 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                <div class="order-2 md:order-1">
-                    <h2 class="text-4xl md:text-5xl font-semibold text-slate-900 mb-4" style="font-family: 'Playfair Display', serif; font-style: italic;">Les Fonds Perdus</h2>
-                    <p class="text-lg text-slate-700 mb-6 max-w-xl">Explorer les images des collections numérisées de la Bibliothèque nationale de France. Parcourez, partagez et découvrez des trésors visuels numérisés.</p>
-                    <div class="flex gap-4">
-                        <!-- Recherche principale uniquement (CTA supprimés pour simplification) -->
+    <main class="relative z-10 flex-grow">
+        <!-- HERO SECTION WITH RANDOM GALLICA BACKDROP -->
+        <section id="hero" class="hero-section">
+            <div class="hero-overlay" aria-hidden="true"></div>
+            <div class="hero-container">
+                <div class="hero-copy">
+                    <p class="eyebrow">Explorations Gallica</p>
+                    <h1 class="hero-title">Des images oubliées, prêtes à être redécouvertes.</h1>
+                    <p id="baselineText" class="hero-subtitle">Recherche instantanée, téléchargement HD, partage d'ARK en un clic. Une interface pensée pour flâner et sauvegarder vos trouvailles.</p>
+                    <div class="hero-actions">
+                        <button class="pill-ghost" onclick="document.getElementById('searchInput').focus();">Commencer</button>
+                        <button class="pill-solid" onclick="resetSearch();">Effacer la recherche</button>
+                    </div>
+                    <div id="welcomeState" class="welcome-note">Lancez une requête pour afficher les résultats. Essayez « cartes anciennes », « photographies » ou « dessin ».</div>
+                </div>
+                <div class="hero-notes">
+                    <div class="hero-card">
+                        <div class="hero-card__badge">HD</div>
+                        <h3>Téléchargez en pleine résolution</h3>
+                        <p>Chaque notice ouvre une modale avec un lien direct vers l'image IIIF en haute définition.</p>
+                    </div>
+                    <div class="hero-card">
+                        <div class="hero-card__badge">ARK</div>
+                        <h3>Copiez les identifiants</h3>
+                        <p>Partagez l'ARK ou ouvrez la page Gallica sans quitter la vue détaillée.</p>
+                    </div>
+                    <div class="hero-card">
+                        <div class="hero-card__badge">Flow</div>
+                        <h3>Défilement fluide</h3>
+                        <p>Chargement paresseux, transitions douces et grille adaptative qui occupe toute la largeur.</p>
                     </div>
                 </div>
-                <!-- Visuel retiré (image aléatoire supprimée) -->
             </div>
+        </section>
+
+        <section class="results-shell">
+            <!-- Zone d'affichage des erreurs -->
+            <div id="errorMessage" class="hidden alert" role="alert"></div>
+
+            <!-- Résumé & Grille de résultats -->
+            <div id="resultsInfo" class="results-info">0 résultats</div>
+            <!-- Grille de résultats -->
+            <div class="results-grid-wrapper">
+                <div id="resultsGrid">
+                    <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
+                </div>
+            </div>
+
+            <!-- Sentinelle pour l'IntersectionObserver (Infinite Scroll) -->
+            <div id="scrollSentinel" class="h-4 w-full mt-8"></div>
+
+            <!-- Loader de défilement -->
+            <div id="scrollLoader" class="hidden py-12 flex flex-col items-center justify-center opacity-80" role="status">
+                <div class="loader mb-2"></div>
+                <p id="loaderText" class="text-xs text-slate-500 min-h-[1.5rem] text-center">Chargement de la suite...</p>
+            </div>
+
+            <!-- Indicateur de fin de résultats -->
+            <div id="endOfResults" class="hidden end-indicator">Fin des résultats</div>
         </section>
     </main>
 
@@ -236,9 +248,7 @@
     </div>
 
     <!-- Script Principal -->
-    <!-- avoid caching old module in dev by adding a short version param when we update code -->
     <script type="module" src="js/main.js?v=9"></script>
-    <!-- Hero script & modal removed (image aléatoire supprimée) -->
 </body>
 
 </html>
