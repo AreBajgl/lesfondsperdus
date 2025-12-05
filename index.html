@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Les Fonds Perdus</title>
-    <meta name="theme-color" content="#1a1a1a">
+    <meta name="theme-color" content="#ffffff">
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
     <link rel="shortcut icon" href="/assets/favicon.svg">
     <link rel="apple-touch-icon" href="/assets/favicon.svg">
@@ -14,10 +14,10 @@
     <!-- Fonts & tooling (preconnect + preload for performance) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&display=swap" as="style">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&display=swap" rel="stylesheet">
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&family=Playfair+Display:ital,wght@1,600&display=swap" as="style">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@600;700&family=DM+Serif+Text&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS + custom styles (fully compiled) -->
-    <link href="css/tailwind-compiled.css?v=5" rel="stylesheet">
+    <link href="css/tailwind-compiled.css?v=6" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <!-- Open Graph / Twitter -->
@@ -31,73 +31,86 @@
     <meta name="twitter:image" content="/assets/og-image.svg">
 </head>
 
-<body class="min-h-screen flex flex-col overflow-x-hidden bg-[#1a1a1a]">
+<body class="page-shell">
 
-    <!-- ================= HEADER & SEARCH BAR ================= -->
-    <!-- En-tête flottant avec barre de recherche -->
-    <header class="fixed inset-x-0 top-0 z-50 backdrop-blur-md bg-gradient-to-b from-black/60 to-transparent border-b border-white/3">
-        <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-6">
-            <div class="flex items-center gap-4">
-                <a href="/" onclick="resetSearch(); return false;" class="flex items-baseline gap-3">
-                    <span class="site-title text-2xl font-extrabold text-white">Les Fonds Perdus</span>
-                </a>
-            </div>
-
-            <div class="flex-1 max-w-2xl">
-                <div class="relative">
-                    <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
-                    <input id="searchInput" type="text" placeholder="Rechercher dans les collections..." class="w-full pl-12 pr-4 py-3 rounded-full bg-white/5 text-white placeholder-gray-400 border border-white/6 focus:border-amber-400 focus:ring-0 transition shadow-lg">
-                    <button id="searchBtn" class="absolute right-2 top-1/2 -translate-y-1/2 bg-amber-500 text-black px-3 py-1.5 rounded-full font-semibold">Recherche</button>
-                </div>
-            </div>
-
-            <nav class="flex items-center gap-4">
+    <!-- ================= HEADER ================= -->
+    <header class="page-header">
+        <div class="header-inner">
+            <a href="/" onclick="resetSearch(); return false;" class="brand">
+                <span class="brand-mark"></span>
+                <span class="brand-name">Les Fonds Perdus</span>
+            </a>
+            <nav class="header-actions">
+                <button id="headerCta" class="ghost-btn" onclick="document.getElementById('searchInput').focus()">
+                    Explorer
+                </button>
             </nav>
         </div>
     </header>
 
+    <!-- ================= HERO ================= -->
+    <section id="hero" class="hero">
+        <div id="heroBackdrop" class="hero-backdrop" aria-hidden="true"></div>
+        <div class="hero-overlay"></div>
+        <div class="hero-content">
+            <div class="eyebrow">Gallica, Bibliothèque nationale de France</div>
+            <h1 class="hero-title">Archives visuelles à portée de main</h1>
+            <p class="hero-lead">Cherchez, feuilletez et collectionnez les images les plus remarquables des fonds numérisés. Un écrin lumineux pour (re)découvrir des trésors oubliés.</p>
+
+            <div class="search-panel">
+                <div class="search-bar">
+                    <i class="fas fa-search" aria-hidden="true"></i>
+                    <input id="searchInput" type="text" placeholder="Rechercher une œuvre, un lieu, un artiste..." autocomplete="off">
+                    <button id="searchBtn" class="pill-btn">Lancer la recherche</button>
+                </div>
+                <div id="searchSuggestions" class="search-suggestions hidden" role="listbox" aria-label="Suggestions de recherche"></div>
+            </div>
+
+            <div id="welcomeState" class="welcome-grid">
+                <div class="welcome-card">
+                    <span class="welcome-label">Découverte guidée</span>
+                    <p class="welcome-text">Tapez un mot-clé pour parcourir des milliers d’images numérisées. Les résultats se chargent en continu.</p>
+                </div>
+                <div class="welcome-card">
+                    <span class="welcome-label">Navigation fluide</span>
+                    <p class="welcome-text">Ouvrez un visuel pour zoomer, télécharger en HD, copier l’ARK ou visiter la page Gallica.</p>
+                </div>
+                <div class="welcome-card">
+                    <span class="welcome-label">Palette contemporaine</span>
+                    <p class="welcome-text">Un design blanc épuré, des titres élégants, des transitions douces et une grille pleine largeur.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- ================= MAIN CONTENT AREA ================= -->
-    <main class="container mx-auto px-4 pt-32 pb-12 flex-grow w-full max-w-[1600px]">
+    <main class="page-main">
         <!-- Zone d'affichage des erreurs -->
         <div id="errorMessage"
-            class="hidden max-w-lg mx-auto text-center text-red-400 bg-red-900/20 border border-red-900/50 px-4 py-3 mb-8 text-sm rounded-lg"
+            class="hidden error-banner"
             role="alert">
         </div>
 
         <!-- Résumé & Grille de résultats -->
-        <div id="resultsInfo" class="max-w-2xl mx-auto text-center text-gray-400 text-sm mb-4">0 résultats</div>
+        <div id="resultsInfo" class="results-meta">0 résultats</div>
         <!-- Grille de résultats -->
-        <div id="resultsGrid">
+        <div id="resultsGrid" class="masonry-grid">
             <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
         </div>
 
         <!-- Sentinelle pour l'IntersectionObserver (Infinite Scroll) -->
-        <div id="scrollSentinel" class="h-4 w-full mt-8"></div>
+        <div id="scrollSentinel" class="sentinel"></div>
 
         <!-- Loader de défilement -->
-        <div id="scrollLoader" class="hidden py-12 flex flex-col items-center justify-center opacity-50" role="status">
+        <div id="scrollLoader" class="hidden scroll-loader" role="status">
             <div class="loader mb-2"></div>
-            <p id="loaderText" class="text-xs text-gray-500 min-h-[1.5rem] text-center">Chargement de la suite...</p>
+            <p id="loaderText" class="loader-text">Chargement de la suite...</p>
         </div>
 
         <!-- Indicateur de fin de résultats -->
-        <div id="endOfResults" class="hidden py-12 text-center text-gray-600 text-sm">
+        <div id="endOfResults" class="hidden end-of-results">
             Fin des résultats
         </div>
-
-        <!-- HERO: design contemporain, visuel large et CTA visible -->
-        <section id="hero" class="pt-28 pb-12">
-            <div class="max-w-6xl mx-auto px-4 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                <div class="order-2 md:order-1">
-                    <h2 class="text-4xl md:text-5xl font-extrabold text-white mb-4" style="font-family: 'Playfair Display', serif;">Les Fonds Perdus</h2>
-                    <p class="text-lg text-gray-300 mb-6 max-w-xl">Explorer les images des collections numérisées de la Bibliothèque nationale de France. Parcourez, partagez et découvrez des trésors visuels numérisés.</p>
-                    <div class="flex gap-4">
-                        <!-- Recherche principale uniquement (CTA supprimés pour simplification) -->
-                    </div>
-                </div>
-                <!-- Visuel retiré (image aléatoire supprimée) -->
-            </div>
-        </section>
     </main>
 
     <!-- ================= MODALE COSMOS (VIEWER) ================= -->
@@ -113,11 +126,11 @@
         </button>
 
         <div
-            class="relative w-full h-full max-w-7xl flex flex-col md:flex-row overflow-hidden bg-[#1a1a1a] shadow-2xl border border-[#27272a] rounded-lg">
+            class="modal-shell relative w-full h-full max-w-7xl flex flex-col md:flex-row overflow-hidden bg-[#1a1a1a] shadow-2xl border border-[#27272a] rounded-lg">
 
             <!-- Zone Image (Gauche/Centre) -->
             <div
-                class="flex-grow relative bg-[#000000] flex flex-col items-center justify-center overflow-hidden h-1/2 md:h-full select-none">
+                class="modal-media flex-grow relative bg-[#000000] flex flex-col items-center justify-center overflow-hidden h-1/2 md:h-full select-none">
 
                 <!-- Conteneur de l'image -->
                 <div class="flex-grow relative w-full flex items-center justify-center overflow-hidden group/image">
@@ -153,7 +166,7 @@
 
             <!-- Sidebar Info (Droite) -->
             <div
-                class="w-full md:w-96 bg-[#18181b] border-l border-[#27272a] flex flex-col flex-shrink-0 h-1/2 md:h-full">
+                class="modal-sidebar w-full md:w-96 bg-[#18181b] border-l border-[#27272a] flex flex-col flex-shrink-0 h-1/2 md:h-full">
 
                 <!-- Barre d'actions (Haut Sidebar) -->
                 <div class="flex items-center justify-end gap-2 p-4 border-b border-[#27272a] bg-[#18181b]">

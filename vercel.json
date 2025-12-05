@@ -1,10 +1,14 @@
 {
   "version": 2,
-  "rewrites": [
-    { "source": "/proxy/:path*", "destination": "/api/proxy?url=:path*" }
-  ],
   "routes": [
-    { "src": "/api/(.*)", "dest": "/api/$1.js" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    { "src": "/proxy/(.*)", "dest": "/api/proxy?url=$1&$query" },
+    { "handle": "filesystem" },
+    {
+      "src": "/(?!proxy/)(?!api/)(?!.*\\.[^/]+$)(.*)",
+      "dest": "/index.html",
+      "has": [
+        { "type": "header", "key": "accept", "value": ".*text/html.*" }
+      ]
+    }
   ]
 }

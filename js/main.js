@@ -5,6 +5,30 @@ import { getURLState, updateURL, setupHistoryListener } from './modules/urlState
 
 console.log("[Main] Script loaded. Waiting for user interaction.");
 
+// ================= HERO BACKDROP =================
+const HERO_ARKS = [
+    'ark:/12148/btv1b10025648h/f21',
+    'ark:/12148/btv1b53212998g',
+    'ark:/12148/btv1b53036366h',
+    'ark:/12148/btv1b105153955/f45',
+    'ark:/12148/bpt6k8566460/f409',
+    'ark:/12148/btv1b105806034',
+    'ark:/12148/btv1b53293954v',
+    'ark:/12148/btv1b52506706r/f792'
+];
+
+function setHeroBackdrop() {
+    const el = document.getElementById('heroBackdrop');
+    if (!el) return;
+
+    const randomArk = HERO_ARKS[Math.floor(Math.random() * HERO_ARKS.length)];
+    const normalized = randomArk.replace('ark:/12148/', '');
+    const url = `https://gallica.bnf.fr/iiif/${normalized}/full/1600,/0/native.jpg`;
+
+    el.style.backgroundImage = `url("${url}")`;
+    el.style.opacity = '1';
+}
+
 /**
  * Lance une nouvelle recherche.
  * 1. Récupère la requête utilisateur.
@@ -655,6 +679,7 @@ function handleModalKeyboard(event) {
 
 // Initialisation des event listeners
 document.addEventListener('DOMContentLoaded', () => {
+    setHeroBackdrop();
     // Écouter les touches clavier pour la navigation
     document.addEventListener('keydown', handleModalKeyboard);
     // Attach search input/button handlers (avoid inline handlers and race on module load)

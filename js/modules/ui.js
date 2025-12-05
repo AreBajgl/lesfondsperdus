@@ -147,11 +147,9 @@ export function displayImageGrid(items, startIndex = 0) {
 
     // Responsive columns count — same breakpoints as CSS
     function getCols() {
-        const w = window.innerWidth;
-        if (w <= 480) return 1;
-        if (w <= 768) return 2;
-        if (w <= 1024) return 3;
-        return 4;
+        const gridWidth = grid.clientWidth || window.innerWidth;
+        const minCardWidth = 260;
+        return Math.max(1, Math.floor(gridWidth / minCardWidth));
     }
 
     const cols = getCols();
