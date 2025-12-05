@@ -27,24 +27,31 @@ module.exports = async (req, res) => {
     }
 
     // Get target URL from query parameter
-    const { url } = req.query;
+    const { url, ...queryRest } = req.query;
 
     if (!url) {
         res.status(400).json({ error: 'Missing url parameter' });
         return;
     }
 
+    // Recompose URL when the base comes from the path rewrite and the query
+    // parameters are forwarded separately (e.g., /proxy/<url>?operation=...)
+    const searchParams = new URLSearchParams(queryRest);
+    const finalUrl = searchParams.size
+        ? `${url}${url.includes('?') ? '&' : '?'}${searchParams.toString()}`
+        : url;
+
     // Basic URL validation
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    if (!finalUrl.startsWith('http://') && !finalUrl.startsWith('https://')) {
         res.status(400).json({ error: 'Invalid URL (must be http:// or https://)' });
         return;
     }
 
     try {
-        console.log(`[Proxy] Fetching: ${url.substring(0, 100)}...`);
+        console.log(`[Proxy] Fetching: ${finalUrl.substring(0, 100)}...`);
 
         // Fetch from target URL with User-Agent
-        const response = await fetch(url, {
+        const response = await fetch(finalUrl, {
             headers: {
                 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             },

@@ -24,6 +24,10 @@ body {
   line-height: inherit;
 }
 
+main.container {
+  max-width: 100% !important;
+}
+
 /* ===== TAILWIND UTILITY CLASSES ===== */
 .min-h-screen {
   min-height: 100vh;
@@ -515,6 +519,32 @@ body {
     background: linear-gradient(180deg, rgba(11,18,32,0.0), rgba(11,18,32,0.82));
 }
 
+#imageModal .modal-shell {
+    width: min(1200px, 96vw);
+    max-height: 92vh;
+    height: auto;
+}
+
+#imageModal .modal-media {
+    min-height: 60vh;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.06), transparent 45%), #000;
+}
+
+#imageModal .modal-sidebar {
+    max-height: 92vh;
+}
+
+@media (max-width: 768px) {
+    #imageModal .modal-shell {
+        max-height: none;
+        height: 96vh;
+    }
+    #imageModal .modal-media,
+    #imageModal .modal-sidebar {
+        min-height: 40vh;
+    }
+}
+
 #heroModal {
     position: fixed;
     inset: 0;
@@ -588,29 +618,28 @@ body {
 
 .masonry-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 1rem;
-    padding: 1.5rem;
-    max-width: 1400px;
-    margin: 0 auto;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 1.25rem;
+    padding: 1.5rem 1.75rem 2rem;
+    width: 100%;
 }
 
 @media (max-width: 1024px) {
     .masonry-grid {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
     }
 }
 
 @media (max-width: 768px) {
     .masonry-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     }
 }
 
 @media (max-width: 480px) {
     .masonry-grid {
-        grid-template-columns: repeat(1, 1fr);
-        max-width: 300px;
+        grid-template-columns: repeat(1, minmax(0, 1fr));
+        max-width: 100%;
     }
 }
 
@@ -626,7 +655,7 @@ body {
     background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.01));
     border: 1px solid rgba(255,255,255,0.08);
     box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
-    --card-height: 240px;
+    --card-height: 260px;
     height: var(--card-height);
 }
 

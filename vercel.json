@@ -1,7 +1,7 @@
 {
   "version": 2,
   "routes": [
-    { "src": "/proxy/(.*)", "dest": "/api/proxy?url=$1" },
+    { "src": "/proxy/(.*)", "dest": "/api/proxy?url=$1&$query" },
     { "handle": "filesystem" },
     {
       "src": "/(?!proxy/)(?!api/)(?!.*\\.[^/]+$)(.*)",
