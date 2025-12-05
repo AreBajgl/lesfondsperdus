@@ -4,7 +4,7 @@
     { "src": "/proxy/(.*)", "dest": "/api/proxy?url=$1" },
     { "handle": "filesystem" },
     {
-      "src": "/(.*)",
+      "src": "/(?!proxy/)(?!api/)(?!.*\\.[^/]+$)(.*)",
       "dest": "/index.html",
       "has": [
         { "type": "header", "key": "accept", "value": ".*text/html.*" }
