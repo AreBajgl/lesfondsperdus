@@ -350,46 +350,60 @@ function _openModalWithItem(itemIndex) {
     state.activeItem = item;
 
     const modal = document.getElementById('imageModal');
-    const modalImage = document.getElementById('modalImage');
+    if (!modal) return;
+    
+    // Affichage de la modale
+    modal.classList.remove('hidden');
+
+    // Mise à jour des métadonnées
+    updateModalMetadata(item);
+
+    // Mise à jour des liens et compteurs
+    updateModalLinks(item, itemIndex);
+
+    // Affichage de la première page
+    updateModalImage();
+
+    // Mise à jour des boutons de navigation
+    updateNavigationButtons();
+    
+    // Mettre à jour l'URL
+    updateURL({ search: state.query, resultIndex: state.currentIndex, page: state.currentPage }, true);
+}
+
+/**
+ * Met à jour les métadonnées dans le panneau latéral.
+ */
+function updateModalMetadata(item) {
     const modalTitle = document.getElementById('modalTitle');
     const modalCreator = document.getElementById('modalCreator');
     const modalDate = document.getElementById('modalDate');
     const modalType = document.getElementById('modalType');
     const modalSource = document.getElementById('modalSource');
     const modalCote = document.getElementById('modalCote');
-    const modalCounter = document.getElementById('modalCounter');
-    const modalGallicaLink = document.getElementById('modalGallicaLink');
-    const modalHDLink = document.getElementById('modalHDLink');
-    const pageCounter = document.getElementById('pageCounter');
 
-    // Affichage de la modale
-    if (modal) modal.classList.remove('hidden');
-
-    // Mise à jour des métadonnées
     if (modalTitle) modalTitle.textContent = item.title || 'Sans titre';
     if (modalCreator) modalCreator.textContent = item.creator || 'Inconnu';
     if (modalDate) modalDate.textContent = item.date || 'Non spécifié';
     if (modalType) modalType.textContent = item.type || 'Non spécifié';
     if (modalSource) modalSource.textContent = item.source || 'Bibliothèque nationale de France';
     if (modalCote) modalCote.textContent = item.cote || 'Non spécifié';
-    if (modalCounter) modalCounter.textContent = `${itemIndex + 1} / ${state.items.length}`;
-    if (modalGallicaLink) modalGallicaLink.href = item.gallicaPageUrl || '#';
+}
 
-    // Affichage de la première page
-    updateModalImage();
+/**
+ * Met à jour les liens et compteurs du header.
+ */
+function updateModalLinks(item, itemIndex) {
+    const modalCounter = document.getElementById('modalCounter');
+    const modalGallicaLink = document.getElementById('modalGallicaLink');
+    const modalHDLink = document.getElementById('modalHDLink');
 
-    // Mise à jour de l'état des boutons de navigation entre résultats
-    updateResultNavigationButtons();
-    updateResultIndicator();
-    updatePageIndicator();
-
-    // Mise à jour du compteur de pages
-    if (pageCounter && item.pageCount) {
-        pageCounter.textContent = `Page ${state.currentPage} / ${item.pageCount}`;
+    if (modalCounter) {
+        const total = state.totalResults || state.items.length;
+        modalCounter.textContent = `${itemIndex + 1} / ${total}`;
     }
-    
-    // Mettre à jour l'URL quand on ouvre une image (utiliser replaceState pour ne pas créer trop d'entrées d'historique)
-    updateURL({ search: state.query, resultIndex: state.currentIndex, page: state.currentPage }, true);
+    if (modalGallicaLink) modalGallicaLink.href = item.gallicaPageUrl || '#';
+    if (modalHDLink) modalHDLink.href = item.thumbnailUrl || '#';
 }
 
 /**
@@ -402,13 +416,12 @@ function updateModalImage() {
     const modalImage = document.getElementById('modalImage');
     const modalImageLoader = document.getElementById('modalImageLoader');
     const modalHDLink = document.getElementById('modalHDLink');
-    const prevPageBtn = document.getElementById('prevPageBtn');
-    const nextPageBtn = document.getElementById('nextPageBtn');
-    const pageCounter = document.getElementById('pageCounter');
 
     // Affichage du loader
     if (modalImageLoader) modalImageLoader.classList.remove('hidden');
-    if (modalImage) modalImage.classList.add('opacity-0');
+    if (modalImage) {
+        modalImage.classList.remove('loaded');
+    }
 
     // Construction de l'URL de l'image
     let imageUrl = item.thumbnailUrl;
@@ -417,7 +430,7 @@ function updateModalImage() {
     if (item.pageUris && item.pageUris[state.currentPage - 1]) {
         const pageData = item.pageUris[state.currentPage - 1];
         if (pageData.serviceBase) {
-            imageUrl = `${pageData.serviceBase}/full/800,/0/default.jpg`;
+            imageUrl = `${pageData.serviceBase}/full/1200,/0/default.jpg`;
             hdUrl = `${pageData.serviceBase}/full/full/0/default.jpg`;
         }
     }
@@ -428,7 +441,7 @@ function updateModalImage() {
         img.onload = () => {
             modalImage.src = imageUrl;
             modalImage.alt = `${item.title} - Page ${state.currentPage}`;
-            modalImage.classList.remove('opacity-0');
+            modalImage.classList.add('loaded');
             if (modalImageLoader) modalImageLoader.classList.add('hidden');
         };
         img.onerror = () => {
@@ -436,7 +449,7 @@ function updateModalImage() {
             // Tentative avec l'URL de thumbnail en fallback
             modalImage.src = item.thumbnailUrl;
             modalImage.alt = `${item.title} - Page ${state.currentPage}`;
-            modalImage.classList.remove('opacity-0');
+            modalImage.classList.add('loaded');
             if (modalImageLoader) modalImageLoader.classList.add('hidden');
         };
         img.src = imageUrl;
@@ -444,18 +457,8 @@ function updateModalImage() {
 
     if (modalHDLink) modalHDLink.href = hdUrl;
 
-    // Gestion des boutons de navigation
-    if (prevPageBtn) {
-        prevPageBtn.disabled = state.currentPage <= 1;
-    }
-    if (nextPageBtn) {
-        nextPageBtn.disabled = state.currentPage >= (item.pageCount || 1);
-    }
-
-    // Mise à jour du compteur
-    if (pageCounter) {
-        pageCounter.textContent = `Page ${state.currentPage} / ${item.pageCount || 1}`;
-    }
+    // Mise à jour des boutons de navigation
+    updateNavigationButtons();
 }
 
 /**
@@ -482,7 +485,6 @@ function handlePageNavigation(direction) {
     if (newPage >= 1 && newPage <= (item.pageCount || 1)) {
         state.currentPage = newPage;
         updateModalImage();
-        updatePageIndicator();
         
         // Mettre à jour l'URL avec le nouveau numéro de page (replaceState pour ne pas créer d'entrée d'historique)
         updateURL({ search: state.query, resultIndex: state.currentIndex, page: state.currentPage }, true);
@@ -498,62 +500,41 @@ function navigateResult(direction) {
     if (newIndex >= 0 && newIndex < state.items.length) {
         openImageModal(newIndex);
     }
+}
 
-    // Mise à jour des boutons
-    updateResultNavigationButtons();
-    updateResultIndicator();
+/**
+ * Met à jour tous les boutons et indicateurs de navigation.
+ */
+function updateNavigationButtons() {
+    const item = state.activeItem;
     
-    // Mettre à jour l'URL avec le nouvel index du résultat ET réinitialiser la page à 1 (pushState car c'est une action principale)
-    updateURL({ search: state.query, resultIndex: state.currentIndex, page: 1 }, false);
-}
+    // Boutons de navigation entre résultats
+    const prevResultBtn = document.getElementById('prevResultBtn');
+    const nextResultBtn = document.getElementById('nextResultBtn');
+    if (prevResultBtn) prevResultBtn.disabled = state.currentIndex <= 0;
+    if (nextResultBtn) nextResultBtn.disabled = state.currentIndex >= state.items.length - 1;
 
-/**
- * Met à jour l'état des boutons de navigation entre résultats.
- */
-function updateResultNavigationButtons() {
-    const prevBtn = document.getElementById('prevResultBtn');
-    const nextBtn = document.getElementById('nextResultBtn');
-
-    if (prevBtn) {
-        prevBtn.disabled = state.currentIndex <= 0;
-    }
-    if (nextBtn) {
-        nextBtn.disabled = state.currentIndex >= state.items.length - 1;
-    }
-}
-
-/**
- * Met à jour l'indicateur de résultat courant.
- */
-function updateResultIndicator() {
-    const indicator = document.getElementById('resultIndicator');
-    if (indicator) {
-        const total = state.totalResults || state.items.length;
-        indicator.textContent = `${state.currentIndex + 1} / ${total}`;
-    }
-}
-
-/**
- * Met à jour l'indicateur de page courant.
- */
-function updatePageIndicator() {
-    const indicator = document.getElementById('pageIndicator');
-    if (indicator) {
-        const item = state.activeItem;
-        const pageCount = item?.pageCount || 1;
-        indicator.textContent = `${state.currentPage} / ${pageCount}`;
-    }
-    
-    // Mettre à jour les boutons de page aussi
+    // Boutons de navigation entre pages
     const prevPageBtn = document.getElementById('prevPageBtn');
     const nextPageBtn = document.getElementById('nextPageBtn');
-    
-    if (prevPageBtn) {
-        prevPageBtn.disabled = state.currentPage <= 1;
+    if (prevPageBtn) prevPageBtn.disabled = state.currentPage <= 1;
+    if (nextPageBtn) nextPageBtn.disabled = state.currentPage >= (item?.pageCount || 1);
+
+    // Indicateur de page
+    const pageIndicator = document.getElementById('pageIndicator');
+    if (pageIndicator) {
+        const pageCount = item?.pageCount || 1;
+        pageIndicator.textContent = `${state.currentPage} / ${pageCount}`;
     }
-    if (nextPageBtn) {
-        const item = state.activeItem;
-        nextPageBtn.disabled = state.currentPage >= (item?.pageCount || 1);
+    
+    // Afficher/masquer la navigation de pages si document multi-pages
+    const pageNavContainer = document.getElementById('pageNavContainer');
+    if (pageNavContainer) {
+        if (item && item.pageCount > 1) {
+            pageNavContainer.style.display = 'flex';
+        } else {
+            pageNavContainer.style.display = 'none';
+        }
     }
 }
 
@@ -681,9 +662,12 @@ function handleModalKeyboard(event) {
 document.addEventListener('DOMContentLoaded', () => {
     // Écouter les touches clavier pour la navigation
     document.addEventListener('keydown', handleModalKeyboard);
-    // Attach search input/button handlers (avoid inline handlers and race on module load)
+    
+    // Attach search input/button handlers
     const searchInput = document.getElementById('searchInput');
     const searchBtn = document.getElementById('searchBtn');
+    const searchIcon = document.querySelector('.search-icon');
+    
     if (searchInput) {
         searchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') initNewSearch();
@@ -695,13 +679,37 @@ document.addEventListener('DOMContentLoaded', () => {
             initNewSearch();
         });
     }
-    // Hero visual removed (no-op)
+    // Loupe comme bouton
+    if (searchIcon) {
+        searchIcon.addEventListener('click', (e) => {
+            e.preventDefault();
+            initNewSearch();
+        });
+    }
+    
+    // Event listeners du modal
+    const closeModalBtn = document.getElementById('closeModalBtn');
+    const prevResultBtn = document.getElementById('prevResultBtn');
+    const nextResultBtn = document.getElementById('nextResultBtn');
+    const prevPageBtn = document.getElementById('prevPageBtn');
+    const nextPageBtn = document.getElementById('nextPageBtn');
+    const modalCopyBtn = document.getElementById('modalCopyBtn');
+    
+    if (closeModalBtn) closeModalBtn.addEventListener('click', (e) => { e.stopPropagation(); closeModal(); });
+    if (prevResultBtn) prevResultBtn.addEventListener('click', (e) => { e.stopPropagation(); navigateResult(-1); });
+    if (nextResultBtn) nextResultBtn.addEventListener('click', (e) => { e.stopPropagation(); navigateResult(1); });
+    if (prevPageBtn) prevPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(-1); });
+    if (nextPageBtn) nextPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(1); });
+    if (modalCopyBtn) modalCopyBtn.addEventListener('click', (e) => { e.stopPropagation(); copyCurrentArk(); });
     
     // Initialiser le listener pour les événements back/forward du navigateur
     setupHistoryListener(handleHistoryChange);
     
     // Restaurer l'état depuis l'URL si présent
     restoreStateFromURL();
+    
+    // Backdrop hero aléatoire
+    setRandomHeroBackdrop();
 });
 
 /**
@@ -798,7 +806,7 @@ async function restoreStateFromURL() {
                     if (item && requestedPage <= (item.pageCount || 1)) {
                         state.currentPage = requestedPage;
                         updateModalImage();
-                        updatePageIndicator();
+
                         updateURL({ search: state.query, resultIndex: state.currentIndex, page: state.currentPage }, true);
                     }
                 }, 500); // Attendre que le manifest soit chargé
@@ -883,18 +891,7 @@ function resetSearch() {
     console.log('[Main] Search reset');
 }
 
-// Export to window pour l'accès depuis le HTML (onclick)
-window.initNewSearch = initNewSearch;
-window.handleEnter = handleEnter;
+// Export to window uniquement pour les fonctions nécessaires depuis le HTML
 window.openImageModal = openImageModal;
-window.closeModal = closeModal;
-window.handlePageNavigation = handlePageNavigation;
-window.handleButtonNavigation = handleButtonNavigation;
-window.navigateResult = navigateResult;
-window.copyCurrentArk = copyCurrentArk;
 window.handleClickOutside = handleClickOutside;
 window.resetSearch = resetSearch;
-
-document.addEventListener('DOMContentLoaded', () => {
-    setRandomHeroBackdrop();
-});

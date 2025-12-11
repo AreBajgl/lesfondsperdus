@@ -31,3 +31,24 @@ Mon conseil pour la prochaine étape :
 Je recommande de commencer par la mise en place d'un petit serveur de proxy local (ou via Vite) et la séparation du code. Cela rendra le développement des futures fonctionnalités (comme les filtres ou OpenSeadragon) beaucoup plus sain.
 
 Voulez-vous que je commence par l'une de ces tâches ? (Par exemple : séparer le fichier en modules ou mettre en place le Deep Linking ?)
+
+**1. Performance & UX**
+Ajouter un système de cache (localStorage/IndexedDB)
+Implémenter la pagination côté serveur
+Ajouter un mode sombre
+Améliorer l'accessibilité (ARIA, navigation clavier)
+**2. Fonctionnalités**
+Filtres avancés (date, type, auteur)
+Favoris/collections personnelles
+Export de citations bibliographiques
+Partage social
+Historique de recherche
+**3. Technique**
+Ajouter TypeScript pour la robustesse
+Tests unitaires et E2E plus complets
+Gestion d'erreurs améliorée
+Monitoring et analytics
+**4. SEO & Métadonnées**
+Meta tags dynamiques pour chaque recherche
+Sitemap pour l'indexation
+Schema.org pour les métadonnées

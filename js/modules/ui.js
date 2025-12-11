@@ -9,6 +9,12 @@ export function clearResults() {
         grid.innerHTML = '';
         grid.className = ''; // Reset classes
     }
+    
+    // Masquer le compteur de résultats
+    const resultsInfo = document.getElementById('resultsInfo');
+    if (resultsInfo) {
+        resultsInfo.classList.add('hidden');
+    }
 }
 
 /**
@@ -20,10 +26,13 @@ export function updateResultsCount(total, loaded) {
     const el = document.getElementById('resultsInfo');
     if (!el) return;
 
+    // Afficher le compteur
+    el.classList.remove('hidden');
+    
     if (total && !isNaN(total)) {
-        el.textContent = `Résultats : ${loaded} / ${total}`;
+        el.textContent = `${loaded} / ${total} résultats`;
     } else {
-        el.textContent = `Résultats : ${loaded}`;
+        el.textContent = `${loaded} résultats`;
     }
 }
 

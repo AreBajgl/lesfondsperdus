@@ -17,7 +17,8 @@
     <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" as="style">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS + custom styles (fully compiled) -->
-    <link href="css/tailwind-compiled.css?v=5" rel="stylesheet">
+    <link href="css/tailwind-compiled.css?v=10" rel="stylesheet">
+    <link href="css/style.css?v=23" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <!-- Open Graph / Twitter -->
@@ -46,6 +47,8 @@
                 <button id="searchBtn" class="search-button">Rechercher</button>
                 <div id="searchSuggestions" class="search-suggestions hidden"></div>
             </div>
+            
+            <div id="resultsInfo" class="results-info hidden">0 résultats</div>
         </div>
     </header>
 
@@ -64,8 +67,6 @@
             <!-- Zone d'affichage des erreurs -->
             <div id="errorMessage" class="hidden alert" role="alert"></div>
 
-            <!-- Résumé & Grille de résultats -->
-            <div id="resultsInfo" class="results-info">0 résultats</div>
             <!-- Grille de résultats -->
             <div class="results-grid-wrapper">
                 <div id="resultsGrid">
@@ -87,133 +88,113 @@
         </section>
     </main>
 
-    <!-- ================= MODALE COSMOS (VIEWER) ================= -->
+    <!-- ================= MODALE IMAGE (VIEWER) ================= -->
     <div id="imageModal"
-        class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-0 md:p-8"
-        onclick="handleClickOutside(event)" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        class="modal-overlay hidden"
+        onclick="handleClickOutside(event)" 
+        role="dialog" 
+        aria-modal="true" 
+        aria-labelledby="modalTitle">
 
-        <!-- Bouton fermer (Mobile) -->
-        <button onclick="closeModal()"
-            class="absolute top-4 right-4 z-[60] text-slate-500 hover:text-slate-900 bg-white/80 backdrop-blur rounded-full px-3 py-2 shadow-lg transition text-xl md:hidden"
-            aria-label="Fermer la modale">
-            <i class="fas fa-times" aria-hidden="true"></i>
-        </button>
-
-        <div
-            class="modal-shell relative w-full h-full max-w-7xl flex flex-col md:flex-row overflow-hidden bg-white shadow-2xl border border-[#e2e8f0] rounded-2xl">
-
-            <!-- Zone Image (Gauche/Centre) -->
-            <div
-                class="modal-media flex-grow relative bg-[#000000] flex flex-col items-center justify-center overflow-hidden h-1/2 md:h-full select-none">
-
-                <!-- Conteneur de l'image -->
-                <div class="flex-grow relative w-full flex items-center justify-center overflow-hidden group/image">
-                    <img id="modalImage" data-src="" src="" alt=""
-                        class="max-w-full max-h-full object-contain opacity-0 transition-opacity duration-500">
-
-                    <!-- Navigation PAGES (Bas de l'image avec indicateur) -->
-                    <div id="pageNavContainer" class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-black/50 backdrop-blur-sm rounded-full px-4 py-2 opacity-0 group-hover/image:opacity-100 transition-opacity z-20">
-                        <button id="prevPageBtn"
-                            class="text-white hover:text-yellow-400 p-2 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed"
-                            onclick="handlePageNavigation(-1); event.stopPropagation();" aria-label="Page précédente">
-                            <i class="fas fa-chevron-left text-sm" aria-hidden="true"></i>
-                        </button>
-                        <span id="pageIndicator" class="text-white text-xs font-semibold min-w-12 text-center">1/1</span>
-                        <button id="nextPageBtn"
-                            class="text-white hover:text-yellow-400 p-2 rounded-full transition disabled:opacity-30 disabled:cursor-not-allowed"
-                            onclick="handlePageNavigation(1); event.stopPropagation();" aria-label="Page suivante">
-                            <i class="fas fa-chevron-right text-sm" aria-hidden="true"></i>
-                        </button>
+        <!-- Conteneur principal du modal -->
+        <div class="modal-container">
+            
+            <!-- HEADER avec navigation et actions -->
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <button id="closeModalBtn" class="modal-btn modal-btn-close" aria-label="Fermer">
+                        <i class="fas fa-times"></i>
+                    </button>
+                    <div class="modal-position-indicator">
+                        <span id="modalCounter" class="text-sm font-medium">1 / 1</span>
                     </div>
+                </div>
 
-                    <div id="modalImageLoader" class="absolute inset-0 flex items-center justify-center">
+                <div class="modal-header-actions">
+                    <button id="prevResultBtn" class="modal-btn" aria-label="Résultat précédent" title="Résultat précédent (←)">
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    <button id="nextResultBtn" class="modal-btn" aria-label="Résultat suivant" title="Résultat suivant (→)">
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                    <div class="modal-divider"></div>
+                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir sur Gallica">
+                        <i class="fas fa-external-link-alt"></i>
+                        <span class="modal-btn-text">Gallica</span>
+                    </a>
+                    <button id="modalCopyBtn" class="modal-btn" title="Copier l'ARK">
+                        <i class="fas fa-copy"></i>
+                        <span class="modal-btn-text">Copier</span>
+                    </button>
+                    <a id="modalHDLink" href="#" target="_blank" class="modal-btn" title="Télécharger en HD">
+                        <i class="fas fa-download"></i>
+                        <span class="modal-btn-text">HD</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- CORPS avec image et métadonnées -->
+            <div class="modal-body">
+                
+                <!-- Zone d'affichage de l'image -->
+                <div class="modal-image-container">
+                    <!-- Loader -->
+                    <div id="modalImageLoader" class="modal-loader">
                         <div class="loader"></div>
                     </div>
+                    
+                    <!-- Image -->
+                    <img id="modalImage" 
+                         src="" 
+                         alt="" 
+                         class="modal-image">
+
+                    <!-- Navigation pages (pour documents multi-pages) -->
+                    <div id="pageNavContainer" class="modal-page-nav">
+                        <button id="prevPageBtn" class="modal-page-btn" aria-label="Page précédente">
+                            <i class="fas fa-chevron-up"></i>
+                        </button>
+                        <span id="pageIndicator" class="modal-page-indicator">1 / 1</span>
+                        <button id="nextPageBtn" class="modal-page-btn" aria-label="Page suivante">
+                            <i class="fas fa-chevron-down"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- Compteur de pages (en bas de l'image) -->
-                <div
-                    class="w-full flex items-center justify-center p-3 bg-white/90 border-t border-[#e2e8f0] backdrop-blur-sm">
-                    <span id="pageCounter" class="text-sm font-mono text-slate-600"></span>
-                </div>
-            </div>
-
-            <!-- Sidebar Info (Droite) -->
-            <div
-                class="modal-sidebar w-full md:w-96 bg-white border-l border-[#e2e8f0] flex flex-col flex-shrink-0 h-1/2 md:h-full">
-
-                <!-- Barre d'actions (Haut Sidebar) -->
-                <div class="flex items-center justify-end gap-2 p-4 border-b border-[#e2e8f0] modal-toolbar">
-                    <span id="modalCounter" class="mr-auto text-xs text-gray-500 font-mono"></span>
-
-                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-action secondary" title="Voir sur Gallica">
-                        <i class="fas fa-external-link-alt" aria-hidden="true"></i> <span class="hidden sm:inline">Gallica</span>
-                    </a>
-
-                    <button onclick="copyCurrentArk()"
-                        class="modal-action" id="modalCopyBtn" title="Copier l'ARK">
-                        <i class="fas fa-copy" aria-hidden="true"></i> <span class="hidden sm:inline">ARK</span>
-                    </button>
-
-                    <a id="modalHDLink" href="#" target="_blank"
-                        class="modal-action" title="Télécharger l'image HD">
-                        <i class="fas fa-download" aria-hidden="true"></i> <span class="hidden sm:inline">HD</span>
-                    </a>
-
-                    <button onclick="closeModal()"
-                        class="hidden md:block modal-action destructive ml-2"
-                        aria-label="Fermer la modale">
-                        <i class="fas fa-times" aria-hidden="true"></i>
-                    </button>
-                </div>
-
-                <!-- Contenu Métadonnées (Scrollable) -->
-                <div class="p-6 overflow-y-auto flex-grow">
-                    <h2 id="modalTitle" class="text-xl font-bold text-slate-900 mb-8 leading-snug"></h2>
-
-                    <div class="space-y-8 text-sm">
-                        <div class="meta-block">
-                            <h3 class="text-[10px] font-bold uppercase tracking-widest mb-2">Auteur</h3>
-                            <p id="modalCreator" class="leading-relaxed"></p>
-                        </div>
-                        <div class="meta-block">
-                            <h3 class="text-[10px] font-bold uppercase tracking-widest mb-2">Date</h3>
-                            <p id="modalDate"></p>
-                        </div>
-                        <div class="meta-block">
-                            <h3 class="text-[10px] font-bold uppercase tracking-widest mb-2">Type</h3>
-                            <p id="modalType" class="capitalize"></p>
-                        </div>
-                        <div class="meta-block">
-                            <h3 class="text-[10px] font-bold uppercase tracking-widest mb-2">Source</h3>
-                            <p id="modalSource" class="leading-relaxed highlight">
-                            </p>
-                        </div>
-                        <div class="meta-block">
-                            <h3 class="text-[10px] font-bold uppercase tracking-widest mb-2">Cote</h3>
-                            <p id="modalCote"
-                                class="font-mono text-xs inline-block rounded-md highlight">
-                            </p>
+                <!-- Panneau latéral des métadonnées -->
+                <div class="modal-sidebar">
+                    <div class="modal-sidebar-content">
+                        <h2 id="modalTitle" class="modal-title">Titre du document</h2>
+                        
+                        <div class="modal-metadata">
+                            <div class="modal-meta-item">
+                                <div class="modal-meta-label">Auteur</div>
+                                <div id="modalCreator" class="modal-meta-value">—</div>
+                            </div>
+                            
+                            <div class="modal-meta-item">
+                                <div class="modal-meta-label">Date</div>
+                                <div id="modalDate" class="modal-meta-value">—</div>
+                            </div>
+                            
+                            <div class="modal-meta-item">
+                                <div class="modal-meta-label">Type</div>
+                                <div id="modalType" class="modal-meta-value">—</div>
+                            </div>
+                            
+                            <div class="modal-meta-item">
+                                <div class="modal-meta-label">Source</div>
+                                <div id="modalSource" class="modal-meta-value">—</div>
+                            </div>
+                            
+                            <div class="modal-meta-item">
+                                <div class="modal-meta-label">Cote</div>
+                                <div id="modalCote" class="modal-meta-value modal-meta-cote">—</div>
+                            </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <!-- Navigation RÉSULTATS (Flèches simples) -->
-            <button id="prevResultBtn"
-                class="absolute left-2 top-1/2 -translate-y-1/2 text-white hover:text-amber-400 text-2xl transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
-                onclick="navigateResult(-1); event.stopPropagation();" aria-label="Résultat précédent" title="Résultat précédent">
-                <i class="fas fa-chevron-left" aria-hidden="true"></i>
-            </button>
-            <button id="nextResultBtn"
-                class="absolute right-2 top-1/2 -translate-y-1/2 text-white hover:text-amber-400 text-2xl transition z-30 disabled:opacity-30 disabled:cursor-not-allowed"
-                onclick="navigateResult(1); event.stopPropagation();" aria-label="Résultat suivant" title="Résultat suivant">
-                <i class="fas fa-chevron-right" aria-hidden="true"></i>
-            </button>
-
-            <!-- Indicateur de résultat courant (position bas à droite) -->
-            <div class="absolute bottom-4 right-4 bg-black/60 backdrop-blur-sm text-white px-3 py-2 text-xs rounded-lg font-semibold z-30">
-                <span id="resultIndicator">1 / ?</span>
             </div>
         </div>
     </div>
