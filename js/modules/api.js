@@ -1,4 +1,5 @@
 import { fetchWithFallback, extractIIIFValue } from './utils.js';
+import * as Cache from './cache.js';
 
 const BASE_SRU_URL = "https://gallica.bnf.fr/SRU";
 const IIIF_MANIFEST_URL = "https://gallica.bnf.fr/iiif/";
@@ -13,6 +14,13 @@ const IIIF_IMAGE_BASE = "https://gallica.bnf.fr/iiif/";
  * @throws {Error} Si le manifest est invalide ou inaccessible.
  */
 export async function fetchManifestData(arkId) {
+    // Vérifier le cache d'abord
+    const cached = Cache.get(Cache.CACHE_TYPES.IIIF_MANIFEST, arkId);
+    if (cached) {
+        console.log(`[API] Using cached manifest for ${arkId}`);
+        return cached;
+    }
+    
     const manifestUrl = `${IIIF_MANIFEST_URL}${arkId}/manifest.json`;
     const manifestData = await fetchWithFallback(manifestUrl);
 
@@ -144,8 +152,7 @@ export async function fetchManifestData(arkId) {
         ? `${firstImageServiceUrl}/full/40,/0/default.jpg`
         : `${IIIF_IMAGE_BASE}${arkId}/f1/full/40,/0/native.jpg`;
 
-
-    return {
+    const result = {
         title, creator, date, source, cote, department, type,
         arkId,
         pageCount,
@@ -153,14 +160,20 @@ export async function fetchManifestData(arkId) {
         gallicaPageUrl: `https://gallica.bnf.fr/${arkId}`,
         pageUris,
         imgWidth,
-        imgHeight
-        ,lqipUrl
+        imgHeight,
+        lqipUrl
     };
+    
+    // Stocker dans le cache (TTL: 7 jours pour les manifests)
+    Cache.set(Cache.CACHE_TYPES.IIIF_MANIFEST, arkId, result, 7 * 24 * 60 * 60 * 1000);
+
+    return result;
 }
 
 /**
  * Effectue une recherche via l'API SRU de Gallica.
  * Filtre automatiquement pour ne récupérer que les documents visuels (images, cartes, etc.).
+ * Utilise le cache pour les requêtes répétées.
  * 
  * @param {string} query - Le terme de recherche.
  * @param {number} startRecord - L'index de départ (pagination).
@@ -168,9 +181,24 @@ export async function fetchManifestData(arkId) {
  * @returns {Promise<string>} Le XML brut de la réponse SRU.
  */
 export async function fetchSRU(query, startRecord, maxRecords) {
+    // Créer une clé de cache unique pour cette requête
+    const cacheKey = `${query}_${startRecord}_${maxRecords}`;
+    
+    // Vérifier le cache d'abord
+    const cached = Cache.get(Cache.CACHE_TYPES.SRU_RESULTS, cacheKey);
+    if (cached) {
+        console.log(`[API] Using cached SRU results for "${query}" (start: ${startRecord})`);
+        return cached;
+    }
+    
     // Construction de la requête CQL (Contextual Query Language)
     // On cible tous les champs (gallica all) ET on filtre par type visuel
-    const cqlQuery = `(gallica all "${query}") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+    const xmlResult = await fetchWithFallback(sruUrl);
+    
+    // Stocker dans le cache (TTL: 1 heure pour les résultats de recherche)
+    Cache.set(Cache.CACHE_TYPES.SRU_RESULTS, cacheKey, xmlResult, 60 * 60 * 1000);
+    
+    return xmlResulty}") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
 
     const params = new URLSearchParams({
         "operation": "searchRetrieve",
