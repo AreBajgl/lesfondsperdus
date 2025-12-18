@@ -193,12 +193,7 @@ export async function fetchSRU(query, startRecord, maxRecords) {
     
     // Construction de la requête CQL (Contextual Query Language)
     // On cible tous les champs (gallica all) ET on filtre par type visuel
-    const xmlResult = await fetchWithFallback(sruUrl);
-    
-    // Stocker dans le cache (TTL: 1 heure pour les résultats de recherche)
-    Cache.set(Cache.CACHE_TYPES.SRU_RESULTS, cacheKey, xmlResult, 60 * 60 * 1000);
-    
-    return xmlResulty}") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+    const cqlQuery = `(gallica all "${query}") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
 
     const params = new URLSearchParams({
         "operation": "searchRetrieve",
@@ -209,7 +204,12 @@ export async function fetchSRU(query, startRecord, maxRecords) {
     });
 
     const sruUrl = `${BASE_SRU_URL}?${params.toString()}`;
-    return await fetchWithFallback(sruUrl);
+    const xmlResult = await fetchWithFallback(sruUrl);
+    
+    // Stocker dans le cache (TTL: 1 heure pour les résultats de recherche)
+    Cache.set(Cache.CACHE_TYPES.SRU_RESULTS, cacheKey, xmlResult, 60 * 60 * 1000);
+    
+    return xmlResult;
 }
 
 /**
