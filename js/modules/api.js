@@ -337,15 +337,36 @@ export async function fetchSuggestions(partialQuery) {
         return []; // Pas de suggestions pour moins de 3 caractères
     }
     
-    // Construction d'une requête simple pour suggestions rapides
-    const cqlQuery = `(gallica all "${partialQuery}*") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+    // Construction intelligente de la requête :
+    // - Si plusieurs mots : chercher tous les mots complets + dernier mot avec wildcard
+    // - Si un seul mot : chercher avec wildcard
+    const trimmed = partialQuery.trim();
+    const words = trimmed.split(/\s+/);
+    
+    let searchQuery;
+    if (words.length === 1) {
+        // Un seul mot : recherche simple avec wildcard
+        searchQuery = `gallica all "${words[0]}*"`;
+    } else {
+        // Plusieurs mots : tous les mots complets (AND) + dernier mot avec wildcard
+        const completeWords = words.slice(0, -1);
+        const lastWord = words[words.length - 1];
+        
+        const completeQueries = completeWords.map(w => `gallica all "${w}"`);
+        const lastWordQuery = `gallica all "${lastWord}*"`;
+        
+        searchQuery = [...completeQueries, lastWordQuery].join(' and ');
+    }
+    
+    const cqlQuery = `(${searchQuery}) and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
     
     const params = new URLSearchParams({
         "operation": "searchRetrieve",
         "version": "1.2",
         "query": cqlQuery,
-        "maximumRecords": "5",  // Seulement 5 suggestions
-        "startRecord": "1"
+        "maximumRecords": "8",  // Plus de suggestions pour filtrer ensuite
+        "startRecord": "1",
+        "sortKeys": "score,,1"  // Tri par pertinence
     });
     
     try {

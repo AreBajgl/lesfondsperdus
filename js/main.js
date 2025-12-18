@@ -673,9 +673,22 @@ function showSuggestions(suggestions) {
         return;
     }
     
-    suggestionsContainer.innerHTML = suggestions.map(sug => {
-        const displayTitle = sug.title.length > 80 ? sug.title.substring(0, 80) + '...' : sug.title;
-        return `<div class="suggestion-item" data-query="${sug.title}">${displayTitle}</div>`;
+    // Filtrer les titres trop longs ou peu pertinents, limiter à 5
+    const filtered = suggestions
+        .filter(sug => sug.title && sug.title.length > 0 && sug.title.length < 120)
+        .slice(0, 5);
+    
+    if (filtered.length === 0) {
+        suggestionsContainer.classList.add('hidden');
+        return;
+    }
+    
+    suggestionsContainer.innerHTML = filtered.map(sug => {
+        // Tronquer intelligemment : garder les 60 premiers caractères
+        const displayTitle = sug.title.length > 60 ? sug.title.substring(0, 60) + '...' : sug.title;
+        // Échapper les guillemets pour l'attribut HTML
+        const escapedTitle = sug.title.replace(/"/g, '&quot;');
+        return `<div class="suggestion-item" data-query="${escapedTitle}">${displayTitle}</div>`;
     }).join('');
     
     suggestionsContainer.classList.remove('hidden');
