@@ -192,8 +192,31 @@ export async function fetchSRU(query, startRecord, maxRecords) {
     }
     
     // Construction de la requête CQL (Contextual Query Language)
-    // On cible tous les champs (gallica all) ET on filtre par type visuel
-    const cqlQuery = `(gallica all "${query}") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+    // AMÉLIORATION: Recherche intelligente par mots individuels au lieu de phrase exacte
+    
+    let searchQuery;
+    const trimmedQuery = query.trim();
+    
+    // Si la requête est entre guillemets, recherche exacte
+    if (trimmedQuery.startsWith('"') && trimmedQuery.endsWith('"')) {
+        const exactPhrase = trimmedQuery.slice(1, -1);
+        searchQuery = `gallica all "${exactPhrase}"`;
+    } 
+    // Sinon, séparer les mots et chercher chacun (AND) pour plus de tolérance
+    else {
+        const words = trimmedQuery.split(/\s+/).filter(w => w.length > 0);
+        
+        if (words.length === 1) {
+            // Un seul mot: recherche simple avec wildcard pour variantes
+            searchQuery = `gallica all "${words[0]}"`;
+        } else {
+            // Plusieurs mots: tous doivent être présents (AND)
+            searchQuery = words.map(word => `gallica all "${word}"`).join(' and ');
+        }
+    }
+    
+    // Combiner avec le filtre de type visuel
+    const cqlQuery = `(${searchQuery}) and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
 
     const params = new URLSearchParams({
         "operation": "searchRetrieve",
