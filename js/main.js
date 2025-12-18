@@ -1,7 +1,8 @@
-import { fetchSRU, parseSRUResponse, parseSRUSuggestions, fetchManifestData } from './modules/api.js';
+import { fetchSRU, parseSRUResponse, parseSRUSuggestions, fetchManifestData, fetchSuggestions } from './modules/api.js';
 import * as UI from './modules/ui.js';
 import { state, RECORDS_PER_PAGE } from './modules/state.js';
 import { getURLState, updateURL, setupHistoryListener } from './modules/urlState.js';
+import { debounce } from './modules/utils.js';
 
 console.log("[Main] Script loaded. Waiting for user interaction.");
 
@@ -660,6 +661,57 @@ function handleModalKeyboard(event) {
     }
 }
 
+/**
+ * Affiche les suggestions d'autocomplete
+ */
+function showSuggestions(suggestions) {
+    const suggestionsContainer = document.getElementById('searchSuggestions');
+    if (!suggestionsContainer) return;
+    
+    if (!suggestions || suggestions.length === 0) {
+        suggestionsContainer.classList.add('hidden');
+        return;
+    }
+    
+    suggestionsContainer.innerHTML = suggestions.map(sug => {
+        const displayTitle = sug.title.length > 80 ? sug.title.substring(0, 80) + '...' : sug.title;
+        return `<div class="suggestion-item" data-query="${sug.title}">${displayTitle}</div>`;
+    }).join('');
+    
+    suggestionsContainer.classList.remove('hidden');
+    
+    // Ajouter les event listeners sur les suggestions
+    suggestionsContainer.querySelectorAll('.suggestion-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const query = item.getAttribute('data-query');
+            const searchInput = document.getElementById('searchInput');
+            if (searchInput) {
+                searchInput.value = query;
+                initNewSearch();
+            }
+            suggestionsContainer.classList.add('hidden');
+        });
+    });
+}
+
+/**
+ * Fonction debounced pour récupérer les suggestions
+ */
+const handleAutocomplete = debounce(async (query) => {
+    if (!query || query.length < 3) {
+        const suggestionsContainer = document.getElementById('searchSuggestions');
+        if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
+        return;
+    }
+    
+    try {
+        const suggestions = await fetchSuggestions(query);
+        showSuggestions(suggestions);
+    } catch (error) {
+        console.error('[Autocomplete] Error fetching suggestions:', error);
+    }
+}, 300); // Attendre 300ms après la dernière frappe
+
 // Initialisation des event listeners
 document.addEventListener('DOMContentLoaded', () => {
     // Écouter les touches clavier pour la navigation
@@ -672,7 +724,30 @@ document.addEventListener('DOMContentLoaded', () => {
     
     if (searchInput) {
         searchInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') initNewSearch();
+            if (e.key === 'Enter') {
+                // Masquer les suggestions et lancer la recherche
+                const suggestionsContainer = document.getElementById('searchSuggestions');
+                if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
+                initNewSearch();
+            } else if (e.key === 'Escape') {
+                // Masquer les suggestions avec Échap
+                const suggestionsContainer = document.getElementById('searchSuggestions');
+                if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
+            }
+        });
+        
+        // Autocomplete pendant la frappe
+        searchInput.addEventListener('input', (e) => {
+            handleAutocomplete(e.target.value.trim());
+        });
+        
+        // Masquer les suggestions quand on clique ailleurs
+        searchInput.addEventListener('blur', () => {
+            // Petit délai pour permettre le clic sur une suggestion
+            setTimeout(() => {
+                const suggestionsContainer = document.getElementById('searchSuggestions');
+                if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
+            }, 200);
         });
     }
     if (searchBtn) {

@@ -150,3 +150,20 @@ async function parseResponse(response) {
         return text;
     }
 }
+
+/**
+ * Crée une fonction debounced qui retarde l'exécution jusqu'à ce que
+ * l'utilisateur arrête d'appeler la fonction pendant un délai donné.
+ * Utile pour limiter les appels API pendant la frappe.
+ * 
+ * @param {Function} func - La fonction à debouncer
+ * @param {number} delay - Le délai en millisecondes
+ * @returns {Function} La fonction debouncée
+ */
+export function debounce(func, delay) {
+    let timeoutId;
+    return function(...args) {
+        clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => func.apply(this, args), delay);
+    };
+}

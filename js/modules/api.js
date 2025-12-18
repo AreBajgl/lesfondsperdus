@@ -324,3 +324,37 @@ export function parseSRUSuggestions(xmlText) {
 
     return suggestions;
 }
+
+/**
+ * Récupère des suggestions de recherche basées sur une requête partielle.
+ * Retourne rapidement un nombre limité de résultats pour l'autocomplete.
+ * 
+ * @param {string} partialQuery - La requête partielle de l'utilisateur
+ * @returns {Promise<Array<{ark: string, title: string}>>} Liste de suggestions
+ */
+export async function fetchSuggestions(partialQuery) {
+    if (!partialQuery || partialQuery.length < 3) {
+        return []; // Pas de suggestions pour moins de 3 caractères
+    }
+    
+    // Construction d'une requête simple pour suggestions rapides
+    const cqlQuery = `(gallica all "${partialQuery}*") and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+    
+    const params = new URLSearchParams({
+        "operation": "searchRetrieve",
+        "version": "1.2",
+        "query": cqlQuery,
+        "maximumRecords": "5",  // Seulement 5 suggestions
+        "startRecord": "1"
+    });
+    
+    try {
+        const sruUrl = `${BASE_SRU_URL}?${params.toString()}`;
+        const xmlText = await fetchWithFallback(sruUrl);
+        const suggestions = parseSRUSuggestions(xmlText);
+        return suggestions;
+    } catch (error) {
+        console.error("[API] Failed to fetch suggestions:", error);
+        return [];
+    }
+}
