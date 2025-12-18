@@ -704,17 +704,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (nextPageBtn) nextPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(1); });
     if (modalCopyBtn) modalCopyBtn.addEventListener('click', (e) => { e.stopPropagation(); copyCurrentArk(); });
     
-    // Bouton stats du cache
-    const cacheStatsBtn = document.getElementById('cacheStatsBtn');
-    if (cacheStatsBtn) {
-        // Afficher le bouton seulement si le cache est disponible
-        const stats = Cache.getStats();
-        if (stats.available) {
-            cacheStatsBtn.classList.remove('hidden');
-            cacheStatsBtn.addEventListener('click', showCacheStats);
-        }
-    }
-    
     // Initialiser le listener pour les événements back/forward du navigateur
     setupHistoryListener(handleHistoryChange);
     
@@ -724,31 +713,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Backdrop hero aléatoire
     setRandomHeroBackdrop();
 });
-
-/**
- * Affiche les statistiques du cache dans une alerte
- */
-function showCacheStats() {
-    const stats = Cache.getStats();
-    
-    if (!stats.available) {
-        alert('Cache non disponible dans ce navigateur.');
-        return;
-    }
-    
-    const message = `📊 Statistiques du Cache\n\n` +
-        `Entrées totales : ${stats.totalEntries}\n` +
-        `Taille : ${stats.totalSizeMB} MB / ${stats.maxSizeMB} MB (${stats.usagePercent}%)\n` +
-        `Recherches SRU : ${stats.sruResults}\n` +
-        `Manifests IIIF : ${stats.iiifManifests}\n` +
-        `Entrées expirées : ${stats.expiredEntries}\n\n` +
-        `Voulez-vous vider le cache ?`;
-    
-    if (confirm(message)) {
-        Cache.clear();
-        alert('✅ Cache vidé avec succès !');
-    }
-}
 
 /**
  * Restaure l'état de l'application depuis les paramètres URL.
