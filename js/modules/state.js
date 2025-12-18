@@ -40,7 +40,3 @@ export const state = {
         sort: "score" // "score", "date_asc", "date_desc"
     }
 };
-    currentIndex: 0,
-    currentPage: 1,
-    activeItem: null
-};
