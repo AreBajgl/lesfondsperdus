@@ -223,7 +223,8 @@ export async function fetchSRU(query, startRecord, maxRecords) {
         "version": "1.2",
         "query": cqlQuery,
         "maximumRecords": maxRecords,
-        "startRecord": startRecord
+        "startRecord": startRecord,
+        "sortKeys": "score,,1"  // Tri par pertinence (score décroissant)
     });
 
     const sruUrl = `${BASE_SRU_URL}?${params.toString()}`;
