@@ -47,33 +47,25 @@
                 <button id="searchBtn" class="search-button">Rechercher</button>
             </div>
             
-            <div id="resultsInfo" class="results-info hidden">0 résultats</div>
-        </div>
-        
-        <!-- Filtres de recherche (affichés seulement après une recherche) -->
-        <div id="searchFilters" class="search-filters hidden">
-            <div class="search-filters__inner">
-                <div class="filter-group">
-                    <label for="filterDocType" class="filter-label">Type de document</label>
-                    <select id="filterDocType" class="filter-select">
-                        <option value="">Tous les types</option>
-                        <option value="photographie">Photographies</option>
-                        <option value="carte">Cartes</option>
-                        <option value="estampe">Estampes</option>
-                        <option value="dessin">Dessins</option>
-                        <option value="image">Images</option>
-                    </select>
-                </div>
+            <!-- Filtres de recherche (affichés seulement après une recherche) -->
+            <div id="searchFilters" class="search-filters hidden">
+                <select id="filterDocType" class="filter-select">
+                    <option value="">Tous types</option>
+                    <option value="monographie">Livres</option>
+                    <option value="image">Images</option>
+                    <option value="fascicule">Périodiques</option>
+                    <option value="carte">Cartes</option>
+                    <option value="partition">Partitions</option>
+                </select>
                 
-                <div class="filter-group">
-                    <label for="filterSort" class="filter-label">Tri</label>
-                    <select id="filterSort" class="filter-select">
-                        <option value="score">Pertinence</option>
-                        <option value="date_asc">Date (croissant)</option>
-                        <option value="date_desc">Date (décroissant)</option>
-                    </select>
-                </div>
+                <select id="filterSort" class="filter-select">
+                    <option value="score">Pertinence</option>
+                    <option value="date_desc">Plus récent</option>
+                    <option value="date_asc">Plus ancien</option>
+                </select>
             </div>
+            
+            <div id="resultsInfo" class="results-info hidden">0 résultats</div>
         </div>
     </header>
 

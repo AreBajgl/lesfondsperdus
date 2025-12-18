@@ -221,30 +221,31 @@ export async function fetchSRU(query, startRecord, maxRecords, options = {}) {
     }
     
     // Construire le filtre de type de document
+    // Gallica utilise gallica.typedoc pour les types de documents
     let typeFilter;
     if (docType) {
         // Filtre spécifique pour un type de document
-        typeFilter = `dc.type any "${docType}"`;
+        typeFilter = `gallica.typedoc any "${docType}"`;
     } else {
-        // Tous les types visuels
-        typeFilter = '(dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")';
+        // Tous les types (pas de filtre spécifique)
+        typeFilter = 'gallica.typedoc any "monographie fascicule image carte partition manuscrit"';
     }
     
-    // Combiner avec le filtre de type visuel
-    const cqlQuery = `(${searchQuery}) and ${typeFilter}`;
+    // Combiner avec le filtre de type
+    const cqlQuery = `(${searchQuery}) and (${typeFilter})`;
     
     // Déterminer le paramètre de tri
     let sortKeys;
     switch (sort) {
         case 'date_asc':
-            sortKeys = 'date,,1';  // Date croissant
+            sortKeys = 'dc.date,,1';  // Date croissant
             break;
         case 'date_desc':
-            sortKeys = 'date,,0';  // Date décroissant
+            sortKeys = 'dc.date,,0';  // Date décroissant
             break;
         case 'score':
         default:
-            sortKeys = 'score,,1'; // Pertinence décroissante
+            sortKeys = 'relevance,,0'; // Pertinence décroissante
             break;
     }
 
