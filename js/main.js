@@ -1,8 +1,7 @@
-import { fetchSRU, parseSRUResponse, parseSRUSuggestions, fetchManifestData, fetchSuggestions } from './modules/api.js';
+import { fetchSRU, parseSRUResponse, fetchManifestData } from './modules/api.js';
 import * as UI from './modules/ui.js';
 import { state, RECORDS_PER_PAGE } from './modules/state.js';
 import { getURLState, updateURL, setupHistoryListener } from './modules/urlState.js';
-import { debounce } from './modules/utils.js';
 
 console.log("[Main] Script loaded. Waiting for user interaction.");
 
@@ -135,56 +134,6 @@ async function initNewSearch() {
         // Mettre à jour l'URL avec la nouvelle recherche (result index à 0, page à 1)
         updateURL({ search: state.query, resultIndex: 0, page: 1 });
     }
-
-    // Autocomplete / suggestions while typing
-    let _suggestTimer = null;
-    let _suggestCounter = 0;
-    function setupAutocomplete() {
-        const input = document.getElementById('searchInput');
-        if (!input) return;
-
-        input.addEventListener('input', (e) => {
-            const q = e.target.value.trim();
-            // hide suggestions for very short queries
-            if (q.length < 2) { UI.clearSearchSuggestions(); return; }
-
-            if (_suggestTimer) clearTimeout(_suggestTimer);
-            _suggestTimer = setTimeout(async () => {
-                const myId = ++_suggestCounter;
-                try {
-                    const xmlText = await fetchSRU(q, 1, 6);
-                    // ignore stale responses
-                    if (myId !== _suggestCounter) return;
-                    const suggestions = parseSRUSuggestions(xmlText);
-                    UI.showSearchSuggestions(suggestions.slice(0, 6));
-                } catch (e) {
-                    UI.clearSearchSuggestions();
-                }
-            }, 220);
-        });
-
-        // Close suggestions on blur/click outside
-        document.addEventListener('click', (e) => {
-            const container = document.getElementById('searchSuggestions');
-            if (!container) return;
-            if (!container.contains(e.target) && e.target.id !== 'searchInput') {
-                UI.clearSearchSuggestions();
-            }
-        });
-
-        // When user selects a suggestion from the dropdown we run a search with that value
-        document.addEventListener('suggestion:selected', (ev) => {
-            const s = ev.detail;
-            const inputEl = document.getElementById('searchInput');
-            if (inputEl) inputEl.value = s.title || s.ark;
-            UI.clearSearchSuggestions();
-            // Kick off a search using the chosen suggestion
-            initNewSearch();
-        });
-    }
-
-    // Initialize autocomplete on load
-    document.addEventListener('DOMContentLoaded', () => setupAutocomplete());
 }
 
 async function loadMoreResults() {
@@ -661,70 +610,6 @@ function handleModalKeyboard(event) {
     }
 }
 
-/**
- * Affiche les suggestions d'autocomplete
- */
-function showSuggestions(suggestions) {
-    const suggestionsContainer = document.getElementById('searchSuggestions');
-    if (!suggestionsContainer) return;
-    
-    if (!suggestions || suggestions.length === 0) {
-        suggestionsContainer.classList.add('hidden');
-        return;
-    }
-    
-    // Filtrer les titres trop longs ou peu pertinents, limiter à 5
-    const filtered = suggestions
-        .filter(sug => sug.title && sug.title.length > 0 && sug.title.length < 120)
-        .slice(0, 5);
-    
-    if (filtered.length === 0) {
-        suggestionsContainer.classList.add('hidden');
-        return;
-    }
-    
-    suggestionsContainer.innerHTML = filtered.map(sug => {
-        // Tronquer intelligemment : garder les 60 premiers caractères
-        const displayTitle = sug.title.length > 60 ? sug.title.substring(0, 60) + '...' : sug.title;
-        // Échapper les guillemets pour l'attribut HTML
-        const escapedTitle = sug.title.replace(/"/g, '&quot;');
-        return `<div class="suggestion-item" data-query="${escapedTitle}">${displayTitle}</div>`;
-    }).join('');
-    
-    suggestionsContainer.classList.remove('hidden');
-    
-    // Ajouter les event listeners sur les suggestions
-    suggestionsContainer.querySelectorAll('.suggestion-item').forEach(item => {
-        item.addEventListener('click', () => {
-            const query = item.getAttribute('data-query');
-            const searchInput = document.getElementById('searchInput');
-            if (searchInput) {
-                searchInput.value = query;
-                initNewSearch();
-            }
-            suggestionsContainer.classList.add('hidden');
-        });
-    });
-}
-
-/**
- * Fonction debounced pour récupérer les suggestions
- */
-const handleAutocomplete = debounce(async (query) => {
-    if (!query || query.length < 3) {
-        const suggestionsContainer = document.getElementById('searchSuggestions');
-        if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
-        return;
-    }
-    
-    try {
-        const suggestions = await fetchSuggestions(query);
-        showSuggestions(suggestions);
-    } catch (error) {
-        console.error('[Autocomplete] Error fetching suggestions:', error);
-    }
-}, 300); // Attendre 300ms après la dernière frappe
-
 // Initialisation des event listeners
 document.addEventListener('DOMContentLoaded', () => {
     // Écouter les touches clavier pour la navigation
@@ -738,29 +623,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (searchInput) {
         searchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
-                // Masquer les suggestions et lancer la recherche
-                const suggestionsContainer = document.getElementById('searchSuggestions');
-                if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
                 initNewSearch();
-            } else if (e.key === 'Escape') {
-                // Masquer les suggestions avec Échap
-                const suggestionsContainer = document.getElementById('searchSuggestions');
-                if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
             }
-        });
-        
-        // Autocomplete pendant la frappe
-        searchInput.addEventListener('input', (e) => {
-            handleAutocomplete(e.target.value.trim());
-        });
-        
-        // Masquer les suggestions quand on clique ailleurs
-        searchInput.addEventListener('blur', () => {
-            // Petit délai pour permettre le clic sur une suggestion
-            setTimeout(() => {
-                const suggestionsContainer = document.getElementById('searchSuggestions');
-                if (suggestionsContainer) suggestionsContainer.classList.add('hidden');
-            }, 200);
         });
     }
     if (searchBtn) {

@@ -64,43 +64,6 @@ export function updateCardPageCount(index, pageCount) {
     }
 }
 
-/**
- * Affiche la liste de suggestions sous la barre de recherche.
- * @param {Array<{ark:string,title:string}>} suggestions
- */
-export function showSearchSuggestions(suggestions) {
-    const container = document.getElementById('searchSuggestions');
-    if (!container) return;
-
-    container.innerHTML = '';
-    if (!suggestions || suggestions.length === 0) {
-        container.classList.add('hidden');
-        return;
-    }
-
-    suggestions.forEach(s => {
-        const div = document.createElement('div');
-        div.className = 'search-suggestion-item';
-        div.tabIndex = 0;
-        div.innerHTML = `<div class="search-suggestion-title">${escapeHtml(s.title)}</div><div class="search-suggestion-sub">${escapeHtml(s.ark)}</div>`;
-        div.addEventListener('click', () => {
-            // Dispatch a custom event so main.js can handle selection
-            const evt = new CustomEvent('suggestion:selected', { detail: s });
-            document.dispatchEvent(evt);
-        });
-        container.appendChild(div);
-    });
-
-    container.classList.remove('hidden');
-}
-
-export function clearSearchSuggestions() {
-    const container = document.getElementById('searchSuggestions');
-    if (!container) return;
-    container.innerHTML = '';
-    container.classList.add('hidden');
-}
-
 // small helper to avoid raw HTML injection when using innerHTML
 function escapeHtml(str) {
     return String(str).replace(/[&<>"']/g, s => {

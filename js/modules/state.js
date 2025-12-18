@@ -21,6 +21,9 @@ export const PRELOAD_THRESHOLD = 3;
  * @property {number} currentIndex - Index de l'item actuellement ouvert dans la modale.
  * @property {number} currentPage - Page actuelle de l'item dans la modale (pour les documents multipages).
  * @property {Object|null} activeItem - L'item actuellement affiché dans la modale (pour le deep linking).
+ * @property {Object} filters - Filtres de recherche appliqués.
+ * @property {string} filters.docType - Type de document filtré (vide = tous).
+ * @property {string} filters.sort - Ordre de tri (score, date_asc, date_desc).
  */
 export const state = {
     query: "",
@@ -28,6 +31,15 @@ export const state = {
     isLoading: false,
     hasMore: true,
     items: [],
+    totalResults: null,
+    currentIndex: 0,
+    currentPage: 1,
+    activeItem: null,
+    filters: {
+        docType: "",  // "", "photographie", "carte", "estampe", "dessin", "image"
+        sort: "score" // "score", "date_asc", "date_desc"
+    }
+};
     currentIndex: 0,
     currentPage: 1,
     activeItem: null
