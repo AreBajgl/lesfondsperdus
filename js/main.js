@@ -69,9 +69,15 @@ async function initNewSearch() {
     try {
         // 1. Fetch SRU (XML) - 50 items pour commencer
         console.log("[Main] Fetching SRU...");
-        const xmlText = await fetchSRU(query, 1, 50);
+        const xmlText = await fetchSRU(query, 1, 50, state.filters);
         const { arkIds, totalRecords } = parseSRUResponse(xmlText);
         console.log(`[Main] Parsed ${arkIds.length} ARKs.`);
+        
+        // Afficher les filtres après la première recherche
+        const filtersContainer = document.getElementById('searchFilters');
+        if (filtersContainer) {
+            filtersContainer.classList.remove('hidden');
+        }
 
         if (!arkIds || arkIds.length === 0) {
             UI.showError("Aucun résultat trouvé.");
@@ -141,7 +147,7 @@ async function loadMoreResults() {
     UI.showLoader(true);
 
     try {
-        const xmlText = await fetchSRU(state.query, state.nextRecord, RECORDS_PER_PAGE);
+        const xmlText = await fetchSRU(state.query, state.nextRecord, RECORDS_PER_PAGE, state.filters);
         const { arkIds, totalRecords } = parseSRUResponse(xmlText);
 
         state.totalResults = totalRecords || state.totalResults;
@@ -655,6 +661,36 @@ document.addEventListener('DOMContentLoaded', () => {
     if (prevPageBtn) prevPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(-1); });
     if (nextPageBtn) nextPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(1); });
     if (modalCopyBtn) modalCopyBtn.addEventListener('click', (e) => { e.stopPropagation(); copyCurrentArk(); });
+    
+    // Event listeners pour les filtres
+    const filterDocType = document.getElementById('filterDocType');
+    const filterSort = document.getElementById('filterSort');
+    
+    if (filterDocType) {
+        filterDocType.addEventListener('change', (e) => {
+            state.filters.docType = e.target.value;
+            // Relancer la recherche avec les nouveaux filtres
+            if (state.query) {
+                state.items = [];
+                state.nextRecord = 1;
+                state.hasMore = true;
+                initNewSearch();
+            }
+        });
+    }
+    
+    if (filterSort) {
+        filterSort.addEventListener('change', (e) => {
+            state.filters.sort = e.target.value;
+            // Relancer la recherche avec les nouveaux filtres
+            if (state.query) {
+                state.items = [];
+                state.nextRecord = 1;
+                state.hasMore = true;
+                initNewSearch();
+            }
+        });
+    }
     
     // Initialiser le listener pour les événements back/forward du navigateur
     setupHistoryListener(handleHistoryChange);

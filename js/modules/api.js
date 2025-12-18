@@ -178,11 +178,16 @@ export async function fetchManifestData(arkId) {
  * @param {string} query - Le terme de recherche.
  * @param {number} startRecord - L'index de départ (pagination).
  * @param {number} maxRecords - Le nombre maximum de résultats à récupérer.
+ * @param {Object} options - Options de filtrage et tri.
+ * @param {string} options.docType - Type de document spécifique (vide = tous).
+ * @param {string} options.sort - Ordre de tri (score, date_asc, date_desc).
  * @returns {Promise<string>} Le XML brut de la réponse SRU.
  */
-export async function fetchSRU(query, startRecord, maxRecords) {
-    // Créer une clé de cache unique pour cette requête
-    const cacheKey = `${query}_${startRecord}_${maxRecords}`;
+export async function fetchSRU(query, startRecord, maxRecords, options = {}) {
+    const { docType = '', sort = 'score' } = options;
+    
+    // Créer une clé de cache unique incluant les filtres
+    const cacheKey = `${query}_${startRecord}_${maxRecords}_${docType}_${sort}`;
     
     // Vérifier le cache d'abord
     const cached = Cache.get(Cache.CACHE_TYPES.SRU_RESULTS, cacheKey);
@@ -215,8 +220,33 @@ export async function fetchSRU(query, startRecord, maxRecords) {
         }
     }
     
+    // Construire le filtre de type de document
+    let typeFilter;
+    if (docType) {
+        // Filtre spécifique pour un type de document
+        typeFilter = `dc.type any "${docType}"`;
+    } else {
+        // Tous les types visuels
+        typeFilter = '(dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")';
+    }
+    
     // Combiner avec le filtre de type visuel
-    const cqlQuery = `(${searchQuery}) and (dc.type any "image" or dc.type any "carte" or dc.type any "photographie" or dc.type any "dessin" or dc.type any "estampe")`;
+    const cqlQuery = `(${searchQuery}) and ${typeFilter}`;
+    
+    // Déterminer le paramètre de tri
+    let sortKeys;
+    switch (sort) {
+        case 'date_asc':
+            sortKeys = 'date,,1';  // Date croissant
+            break;
+        case 'date_desc':
+            sortKeys = 'date,,0';  // Date décroissant
+            break;
+        case 'score':
+        default:
+            sortKeys = 'score,,1'; // Pertinence décroissante
+            break;
+    }
 
     const params = new URLSearchParams({
         "operation": "searchRetrieve",
@@ -224,7 +254,7 @@ export async function fetchSRU(query, startRecord, maxRecords) {
         "query": cqlQuery,
         "maximumRecords": maxRecords,
         "startRecord": startRecord,
-        "sortKeys": "score,,1"  // Tri par pertinence (score décroissant)
+        "sortKeys": sortKeys
     });
 
     const sruUrl = `${BASE_SRU_URL}?${params.toString()}`;
