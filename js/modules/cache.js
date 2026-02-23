@@ -1,10 +1,10 @@
 /**
- * Module de gestion du cache localStorage pour Gallisearch
+ * Module de gestion du cache localStorage pour Les Fonds Perdus
  * Stocke les résultats SRU et les manifests IIIF avec expiration automatique
  */
 
 const CACHE_VERSION = '1.0';
-const CACHE_PREFIX = 'gallisearch_';
+const CACHE_PREFIX = 'les-fonds-perdus_';
 const DEFAULT_TTL = 24 * 60 * 60 * 1000; // 24 heures en millisecondes
 const MAX_CACHE_SIZE = 5 * 1024 * 1024; // 5 MB max (localStorage limit ~10MB)
 

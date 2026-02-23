@@ -1,5 +1,5 @@
 {
-  "name": "gallisearch",
+  "name": "les-fonds-perdus",
   "version": "1.0.0",
   "description": "Petit projet frontend + mini-proxy Python pour interroger Gallica IIIF/SRU.",
   "main": "debug_metadata.js",
@@ -13,5 +13,8 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "dependencies": {
+    "@vercel/analytics": "^1.6.1"
+  }
 }

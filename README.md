@@ -1,4 +1,4 @@
-# gallisearch — run & test
+# Les Fonds Perdus — run & test
 
 Petit projet frontend + mini-proxy Python pour interroger Gallica IIIF/SRU.
 

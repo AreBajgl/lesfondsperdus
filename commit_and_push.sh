@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-cd /workspaces/gallisearch
+cd "$(dirname "$0")"
 
 echo "=== GIT STATUS ==="
 git status

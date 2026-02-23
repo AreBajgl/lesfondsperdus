@@ -14,8 +14,8 @@
     <!-- Fonts & tooling (preconnect + preload for performance) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" as="style">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&display=swap" as="style">
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS + custom styles (fully compiled) -->
     <link href="css/tailwind-compiled.css?v=10" rel="stylesheet">
     <link href="css/style.css?v=23" rel="stylesheet">
@@ -69,6 +69,38 @@
 
             <!-- Grille de résultats -->
             <div class="results-grid-wrapper">
+                <div id="welcomeState" class="welcome-state">
+                    <div class="welcome-header">
+                        <span class="welcome-kicker">Découvrir Gallica autrement</span>
+                        <p class="welcome-intro">Les Fonds Perdus propose une interface simplifiée et intuitive pour parcourir, explorer et consulter les fonds numérisés de <a href="https://gallica.bnf.fr" target="_blank" rel="noopener noreferrer">Gallica</a>.</p>
+                    </div>
+
+                    <h2>Comment ça marche</h2>
+
+                    <div class="welcome-steps">
+                        <div class="welcome-step">
+                            <h3>Recherchez</h3>
+                            <p>Entrez un mot-clé, un thème, un lieu, une époque ou un nom.</p>
+                        </div>
+
+                        <div class="welcome-step">
+                            <h3>Explorez en images</h3>
+                            <p>Les résultats s’affichent sous forme de galerie visuelle pour une navigation rapide.</p>
+                        </div>
+
+                        <div class="welcome-step">
+                            <h3>Consultez en détail</h3>
+                            <p>Ouvrez un document en grand format, visualisez ses métadonnées essentielles (titre, auteur, date, type, source, cote) et naviguez entre les pages s’il est multipage.</p>
+                        </div>
+
+                        <div class="welcome-step">
+                            <h3>Accédez à la source</h3>
+                            <p>Depuis la visionneuse, ouvrez la notice Gallica, copiez l’identifiant ARK ou téléchargez une version HD lorsqu’elle est disponible.</p>
+                        </div>
+                    </div>
+
+                    <p class="welcome-note"><strong>À propos du projet</strong><br>Les Fonds Perdus s’appuie sur les <a href="https://api.bnf.fr" target="_blank" rel="noopener noreferrer">API de la BnF</a> (Bibliothèque nationale de France) pour interroger et afficher les ressources numérisées de Gallica.<br>Création : <a href="https://halkin.fr" target="_blank" rel="noopener noreferrer">halkin.fr</a></p>
+                </div>
                 <div id="resultsGrid">
                     <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
                 </div>
@@ -201,6 +233,7 @@
 
     <!-- Script Principal -->
     <script type="module" src="js/main.js?v=9"></script>
+    <script defer src="/_vercel/insights/script.js"></script>
 </body>
 
 </html>

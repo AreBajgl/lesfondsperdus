@@ -734,6 +734,9 @@ async function restoreStateFromURL() {
     const baselineText = document.getElementById('baselineText');
     if (baselineText) baselineText.classList.add('hidden');
 
+    const welcomeState = document.getElementById('welcomeState');
+    if (welcomeState) welcomeState.classList.add('hidden');
+
     const hero = document.getElementById('hero');
     if (hero) hero.classList.add('collapsed');
     
