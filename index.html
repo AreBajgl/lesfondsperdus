@@ -18,8 +18,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS + custom styles (fully compiled) -->
     <link href="css/tailwind-compiled.css?v=10" rel="stylesheet">
-    <link href="css/style.css?v=23" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="css/style.css?v=46" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 
     <!-- Open Graph / Twitter -->
     <meta property="og:title" content="Les Fonds Perdus">
@@ -39,16 +39,35 @@
     <!-- ================= HEADER & SEARCH BAR ================= -->
     <header class="site-header">
         <div class="site-header__inner">
+            <div class="language-switcher">
+                <select id="languageSelect" class="language-select" aria-label="Choisir la langue" data-i18n-aria-label="lang.choose">
+                    <option value="fr">FR</option>
+                    <option value="en">EN</option>
+                    <option value="es">ES</option>
+                </select>
+            </div>
+
             <a href="/" onclick="resetSearch(); return false;" class="brand">Les Fonds Perdus</a>
 
             <div class="site-search">
-                <i class="fas fa-search search-icon" aria-hidden="true"></i>
-                <input id="searchInput" type="text" placeholder="Rechercher dans les collections..." class="search-input">
-                <button id="searchBtn" class="search-button">Rechercher</button>
+                <div class="search-field">
+                    <i class="fas fa-search search-icon" aria-hidden="true"></i>
+                    <input id="searchInput" type="text" placeholder="Rechercher dans les collections..." class="search-input" data-i18n-placeholder="search.placeholder">
+                    <button id="searchBtn" class="search-button" data-i18n="search.button">Rechercher</button>
+                </div>
                 <div id="searchSuggestions" class="search-suggestions hidden"></div>
             </div>
-            
-            <div id="resultsInfo" class="results-info hidden">0 résultats</div>
+
+            <div id="resultsInfo" class="results-info hidden" data-i18n="results.zero">0 résultats</div>
+
+            <button id="randomBtn" class="header-action-btn" title="Recherche aléatoire" aria-label="Recherche aléatoire" data-i18n="actions.randomSearch" data-i18n-title="actions.randomSearch" data-i18n-aria-label="actions.randomSearch">
+                Au hasard
+            </button>
+
+            <button id="favoritesBtn" class="header-action-btn" title="Mes favoris" aria-label="Mes favoris" data-i18n="actions.favorites" data-i18n-title="actions.favorites" data-i18n-aria-label="actions.favorites">
+                Favoris
+                <span id="favoritesCounter" class="favorites-counter hidden">0</span>
+            </button>
         </div>
     </header>
 
@@ -58,7 +77,7 @@
         <section id="hero" class="hero-section">
             <div class="hero-container">
                 <div class="hero-copy">
-                    <h1 id="baselineText" class="hero-title">Des images oubliées, prêtes à être redécouvertes.</h1>
+                    <h1 id="baselineText" class="hero-title" data-i18n="hero.title">Des images oubliées, prêtes à être redécouvertes.</h1>
                 </div>
             </div>
         </section>
@@ -71,35 +90,47 @@
             <div class="results-grid-wrapper">
                 <div id="welcomeState" class="welcome-state">
                     <div class="welcome-header">
-                        <span class="welcome-kicker">Découvrir Gallica autrement</span>
-                        <p class="welcome-intro">Les Fonds Perdus propose une interface simplifiée et intuitive pour parcourir, explorer et consulter les fonds numérisés de <a href="https://gallica.bnf.fr" target="_blank" rel="noopener noreferrer">Gallica</a>.</p>
+                        <span class="welcome-kicker" data-i18n="welcome.kicker">Découvrir Gallica autrement</span>
+                        <p class="welcome-intro"><span data-i18n-html="welcome.intro">Les Fonds Perdus propose une interface simplifiée et intuitive pour parcourir, explorer et consulter les fonds numérisés de <a href="https://gallica.bnf.fr" target="_blank" rel="noopener noreferrer">Gallica <i class="fas fa-arrow-up-right-from-square external-link-icon" aria-hidden="true"></i></a>.</span></p>
                     </div>
 
-                    <h2>Comment ça marche</h2>
+                    <div class="welcome-columns">
+                        <div class="welcome-column">
+                            <h2 data-i18n="welcome.how">Comment ça marche</h2>
+                            <div class="welcome-steps">
+                                <div class="welcome-step">
+                                    <h3 data-i18n="welcome.step1.title">Recherchez</h3>
+                                    <p data-i18n="welcome.step1.body">Entrez un mot-clé, un thème, un lieu, une époque ou un nom.</p>
+                                </div>
 
-                    <div class="welcome-steps">
-                        <div class="welcome-step">
-                            <h3>Recherchez</h3>
-                            <p>Entrez un mot-clé, un thème, un lieu, une époque ou un nom.</p>
+                                <div class="welcome-step">
+                                    <h3 data-i18n="welcome.step2.title">Explorez en images</h3>
+                                    <p data-i18n="welcome.step2.body">Les résultats s’affichent sous forme de galerie visuelle pour une navigation rapide.</p>
+                                </div>
+
+                                <div class="welcome-step">
+                                    <h3 data-i18n="welcome.step3.title">Consultez en détail</h3>
+                                    <p data-i18n="welcome.step3.body">Ouvrez un document en grand format, visualisez ses métadonnées essentielles (titre, auteur, date, type, source, cote) et naviguez entre les pages s’il est multipage.</p>
+                                </div>
+
+                                <div class="welcome-step">
+                                    <h3 data-i18n="welcome.step4.title">Accédez à la source</h3>
+                                    <p data-i18n="welcome.step4.body">Depuis la visionneuse, ouvrez la notice Gallica, copiez l’identifiant ARK ou téléchargez une version HD lorsqu’elle est disponible.</p>
+                                </div>
+                            </div>
                         </div>
 
-                        <div class="welcome-step">
-                            <h3>Explorez en images</h3>
-                            <p>Les résultats s’affichent sous forme de galerie visuelle pour une navigation rapide.</p>
-                        </div>
-
-                        <div class="welcome-step">
-                            <h3>Consultez en détail</h3>
-                            <p>Ouvrez un document en grand format, visualisez ses métadonnées essentielles (titre, auteur, date, type, source, cote) et naviguez entre les pages s’il est multipage.</p>
-                        </div>
-
-                        <div class="welcome-step">
-                            <h3>Accédez à la source</h3>
-                            <p>Depuis la visionneuse, ouvrez la notice Gallica, copiez l’identifiant ARK ou téléchargez une version HD lorsqu’elle est disponible.</p>
+                        <div class="welcome-column">
+                            <h2 data-i18n="welcome.tips.title">Astuces</h2>
+                            <div class="welcome-tips">
+                                <p class="welcome-tip" data-i18n="welcome.tips.keyboard">Clavier : ←/→ pour les résultats, ↑/↓ pour les pages.</p>
+                                <p class="welcome-tip" data-i18n="welcome.tips.syntax">Recherche explicite : type:, date:, avant:, apres:, auteur:, titre:, sujet:.</p>
+                                <p class="welcome-tip" data-i18n="welcome.tips.random">Essayez “Au hasard” pour explorer sans idée précise.</p>
+                            </div>
                         </div>
                     </div>
 
-                    <p class="welcome-note"><strong>À propos du projet</strong><br>Les Fonds Perdus s’appuie sur les <a href="https://api.bnf.fr" target="_blank" rel="noopener noreferrer">API de la BnF</a> (Bibliothèque nationale de France) pour interroger et afficher les ressources numérisées de Gallica.<br>Création : <a href="https://halkin.fr" target="_blank" rel="noopener noreferrer">halkin.fr</a></p>
+                    <p class="welcome-note"><strong data-i18n="about.title">À propos du projet</strong><br><span data-i18n="about.body">Les Fonds Perdus s’appuie sur les API de la BnF (Bibliothèque nationale de France) pour interroger et afficher les ressources numérisées de Gallica.</span><br><span data-i18n="about.creator">Création</span> : <a href="https://halkin.fr" target="_blank" rel="noopener noreferrer">halkin.fr</a></p>
                 </div>
                 <div id="resultsGrid">
                     <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
@@ -109,14 +140,18 @@
             <!-- Sentinelle pour l'IntersectionObserver (Infinite Scroll) -->
             <div id="scrollSentinel" class="h-4 w-full mt-8"></div>
 
+            <div id="loadMoreWrap" class="load-more-wrap hidden">
+                <button id="loadMoreBtn" class="load-more-btn" type="button" data-i18n="loadMore.cta">Charger plus</button>
+            </div>
+
             <!-- Loader de défilement -->
             <div id="scrollLoader" class="hidden py-12 flex flex-col items-center justify-center opacity-80" role="status">
                 <div class="loader mb-2"></div>
-                <p id="loaderText" class="text-xs text-slate-500 min-h-[1.5rem] text-center">Chargement de la suite...</p>
+                <p id="loaderText" class="text-xs text-slate-500 min-h-[1.5rem] text-center" data-i18n="loader.initial">Chargement de la suite...</p>
             </div>
 
             <!-- Indicateur de fin de résultats -->
-            <div id="endOfResults" class="hidden end-indicator">Fin des résultats</div>
+            <div id="endOfResults" class="hidden end-indicator" data-i18n="loadMore.end">Fin des résultats</div>
         </section>
     </main>
 
@@ -134,7 +169,7 @@
             <!-- HEADER avec navigation et actions -->
             <div class="modal-header">
                 <div class="modal-header-left">
-                    <button id="closeModalBtn" class="modal-btn modal-btn-close" aria-label="Fermer">
+                    <button id="closeModalBtn" class="modal-btn modal-btn-close" aria-label="Fermer" data-i18n-aria-label="modal.close">
                         <i class="fas fa-times"></i>
                     </button>
                     <div class="modal-position-indicator">
@@ -143,24 +178,28 @@
                 </div>
 
                 <div class="modal-header-actions">
-                    <button id="prevResultBtn" class="modal-btn" aria-label="Résultat précédent" title="Résultat précédent (←)">
+                    <button id="toggleFavoriteBtn" class="modal-btn" title="Ajouter aux favoris" aria-label="Ajouter aux favoris">
+                        <i class="far fa-star"></i>
+                    </button>
+                    <div class="modal-divider"></div>
+                    <button id="prevResultBtn" class="modal-btn" aria-label="Résultat précédent" title="Résultat précédent (←)" data-i18n-aria-label="modal.prevResult" data-i18n-title="modal.prevResultTitle">
                         <i class="fas fa-chevron-left"></i>
                     </button>
-                    <button id="nextResultBtn" class="modal-btn" aria-label="Résultat suivant" title="Résultat suivant (→)">
+                    <button id="nextResultBtn" class="modal-btn" aria-label="Résultat suivant" title="Résultat suivant (→)" data-i18n-aria-label="modal.nextResult" data-i18n-title="modal.nextResultTitle">
                         <i class="fas fa-chevron-right"></i>
                     </button>
                     <div class="modal-divider"></div>
-                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir sur Gallica">
+                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir sur Gallica" data-i18n-title="modal.viewOnGallica">
                         <i class="fas fa-external-link-alt"></i>
                         <span class="modal-btn-text">Gallica</span>
                     </a>
-                    <button id="modalCopyBtn" class="modal-btn" title="Copier l'ARK">
+                    <button id="modalCopyBtn" class="modal-btn" title="Copier l'ARK" data-i18n-title="modal.copyArk">
                         <i class="fas fa-copy"></i>
-                        <span class="modal-btn-text">Copier</span>
+                        <span class="modal-btn-text" data-i18n="modal.copy">Copier</span>
                     </button>
-                    <a id="modalHDLink" href="#" target="_blank" class="modal-btn" title="Télécharger en HD">
+                    <a id="modalHDLink" href="#" target="_blank" class="modal-btn" title="Télécharger en HD" data-i18n-title="modal.downloadHd">
                         <i class="fas fa-download"></i>
-                        <span class="modal-btn-text">HD</span>
+                        <span class="modal-btn-text" data-i18n="modal.hd">HD</span>
                     </a>
                 </div>
             </div>
@@ -183,11 +222,11 @@
 
                     <!-- Navigation pages (pour documents multi-pages) -->
                     <div id="pageNavContainer" class="modal-page-nav">
-                        <button id="prevPageBtn" class="modal-page-btn" aria-label="Page précédente">
+                        <button id="prevPageBtn" class="modal-page-btn" aria-label="Page précédente" data-i18n-aria-label="modal.prevPage">
                             <i class="fas fa-chevron-up"></i>
                         </button>
                         <span id="pageIndicator" class="modal-page-indicator">1 / 1</span>
-                        <button id="nextPageBtn" class="modal-page-btn" aria-label="Page suivante">
+                        <button id="nextPageBtn" class="modal-page-btn" aria-label="Page suivante" data-i18n-aria-label="modal.nextPage">
                             <i class="fas fa-chevron-down"></i>
                         </button>
                     </div>
@@ -200,30 +239,43 @@
                         
                         <div class="modal-metadata">
                             <div class="modal-meta-item">
-                                <div class="modal-meta-label">Auteur</div>
+                                <div class="modal-meta-label" data-i18n="meta.author">Auteur</div>
                                 <div id="modalCreator" class="modal-meta-value">—</div>
                             </div>
                             
                             <div class="modal-meta-item">
-                                <div class="modal-meta-label">Date</div>
+                                <div class="modal-meta-label" data-i18n="meta.date">Date</div>
                                 <div id="modalDate" class="modal-meta-value">—</div>
                             </div>
                             
                             <div class="modal-meta-item">
-                                <div class="modal-meta-label">Type</div>
+                                <div class="modal-meta-label" data-i18n="meta.type">Type</div>
                                 <div id="modalType" class="modal-meta-value">—</div>
                             </div>
                             
                             <div class="modal-meta-item">
-                                <div class="modal-meta-label">Source</div>
+                                <div class="modal-meta-label">Sujet</div>
+                                <div id="modalSubject" class="modal-meta-value">—</div>
+                            </div>
+                            
+                            <div class="modal-meta-item">
+                                <div class="modal-meta-label" data-i18n="meta.source">Source</div>
                                 <div id="modalSource" class="modal-meta-value">—</div>
                             </div>
                             
                             <div class="modal-meta-item">
-                                <div class="modal-meta-label">Cote</div>
+                                <div class="modal-meta-label" data-i18n="meta.cote">Cote</div>
                                 <div id="modalCote" class="modal-meta-value modal-meta-cote">—</div>
                             </div>
                         </div>
+
+                        <div class="modal-reload-wrap">
+                            <button id="modalReloadBtn" class="modal-btn modal-reload-btn" title="Recharger les métadonnées" data-i18n-title="meta.reloadCard">
+                                <i class="fas fa-rotate-right"></i>
+                                <span class="modal-btn-text" data-i18n="meta.reloadCard">Recharger la fiche</span>
+                            </button>
+                        </div>
+
                     </div>
                 </div>
 
@@ -231,9 +283,41 @@
         </div>
     </div>
 
+    <!-- ================= MODALE FAVORIS ================= -->
+    <div id="favoritesModal" class="modal-overlay hidden" onclick="if (event.target === this) closeFavoritesModal()">
+        <div class="favorites-modal-container">
+            <div class="favorites-modal-header">
+                <h2 class="favorites-modal-title">
+                    <i class="fas fa-star"></i>
+                    Mes favoris
+                </h2>
+                <button id="closeFavoritesBtn" class="modal-btn" aria-label="Fermer">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="favorites-modal-body">
+                <div id="favoritesGrid" class="favorites-grid">
+                    <!-- Les favoris seront injectés ici par JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Script Principal -->
-    <script type="module" src="js/main.js?v=9"></script>
-    <script defer src="/_vercel/insights/script.js"></script>
+    <script type="module" src="js/main.js?v=42"></script>
+    <script>
+        (function () {
+            const host = window.location.hostname;
+            const isLocal = host === 'localhost' || host === '127.0.0.1';
+            const isCodespace = host.endsWith('.app.github.dev');
+            if (isLocal || isCodespace) return;
+
+            const script = document.createElement('script');
+            script.defer = true;
+            script.src = '/_vercel/insights/script.js';
+            document.body.appendChild(script);
+        })();
+    </script>
 </body>
 
 </html>

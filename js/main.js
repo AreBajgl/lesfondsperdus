@@ -1,11 +1,113 @@
-import { fetchSRU, parseSRUResponse, parseSRUSuggestions, fetchManifestData } from './modules/api.js';
+import { fetchSRU, parseSRUResponse, parseSRUSuggestions } from './modules/api.js?v=14';
 import * as UI from './modules/ui.js';
 import { state, RECORDS_PER_PAGE } from './modules/state.js';
 import { getURLState, updateURL, setupHistoryListener } from './modules/urlState.js';
+import { initI18n, applyTranslations, setLanguage, getCurrentLanguage, t, onLanguageChange } from './modules/i18n.js';
+import * as ManifestLoader from './modules/manifestLoader.js?v=4';
+import * as Cache from './modules/cache.js';
+import * as Favorites from './modules/favorites.js';
+import { parseIntent } from './modules/intentParser.js';
 
 console.log("[Main] Script loaded. Waiting for user interaction.");
 
-import * as Cache from './modules/cache.js';
+// Requêtes aléatoires prédéfinies pour le bouton "Au hasard"
+const RANDOM_QUERIES = [
+    'type:photographie',
+    'type:carte',
+    'type:affiche',
+    'type:gravure',
+    'type:estampe',
+    'type:plan',
+    'type:dessin',
+    'type:manuscrit',
+    'Paris',
+    'Lyon',
+    'Marseille',
+    'portrait',
+    'paysage',
+    'nature',
+    'avant:1900',
+    'date:1900',
+    'date:1920',
+    'date:1850',
+    'architecture',
+    'guerre',
+    'mode',
+    'théâtre',
+    'musique',
+    'danse',
+    'sport',
+    'transport',
+    'jardin',
+    'montagne',
+    'mer',
+    'château',
+    'église',
+    'rue',
+    'café',
+    'marché',
+    'fête',
+    'enfant',
+    'femme',
+    'costume',
+    'voyage',
+    'aviation'
+];
+
+let _isLoadingMore = false;
+const ENABLE_BACKGROUND_MANIFEST_PREFETCH = true;
+const USE_MANUAL_LOAD_MORE = true;
+const INITIAL_RECORDS = 20;
+const ENABLE_LQIP = false;
+const MODAL_MANIFEST_TIMEOUT_MS = 7000;
+const MODAL_RATE_LIMIT_RETRY_MS = 60000;
+const LOAD_MORE_MAX_SCAN_PAGES = 4;
+const PAGECOUNT_PREFETCH_PER_BATCH = 8;
+const MANUAL_RELOAD_TIMEOUT_MS = 15000;
+const _modalRetryTimers = new Map();
+let _returnToFavoritesOnClose = false;
+
+function loadingLabel() {
+    return t('common.loadingEllipsis');
+}
+
+function unavailableLabel() {
+    return t('common.unavailableTemporary');
+}
+
+function refreshLocalizedUI() {
+    const hasResults = Array.isArray(state.items) && state.items.length > 0;
+    const resultsInfo = document.getElementById('resultsInfo');
+    if (hasResults) {
+        UI.updateResultsCount(state.totalResults, state.items.length || 0);
+    } else if (resultsInfo) {
+        resultsInfo.textContent = t('results.zero');
+    }
+
+    updateLoadMoreControls();
+
+    const endOfResults = document.getElementById('endOfResults');
+    if (endOfResults) endOfResults.textContent = t('loadMore.end');
+
+    const activeModal = document.getElementById('imageModal');
+    const isModalOpen = activeModal && !activeModal.classList.contains('hidden');
+    if (isModalOpen && state.activeItem) {
+        updateModalMetadata(state.activeItem);
+        updateModalLinks(state.activeItem, state.currentIndex);
+        updateNavigationButtons();
+    }
+}
+
+function setupLanguageSelector() {
+    const selector = document.getElementById('languageSelect');
+    if (!selector) return;
+
+    selector.value = getCurrentLanguage();
+    selector.addEventListener('change', (event) => {
+        const value = event.target?.value || 'fr';
+        setLanguage(value, { persist: true, apply: true });
+    });
+}
 
 const HERO_ARKS = [
     'ark:/12148/btv1b10025648h/f21',
@@ -28,6 +130,41 @@ function setRandomHeroBackdrop() {
     hero.style.backgroundImage = `url('${url}')`;
 }
 
+function createLightweightItem(ark) {
+    const normalizedArk = String(ark || '').replace(/^ark:\/\/12148\//, '');
+    const thumbnailUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/400,/0/native.jpg`;
+    const lqipUrl = ENABLE_LQIP ? `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/40,/0/native.jpg` : '';
+
+    return {
+        arkId: normalizedArk,
+        title: '',
+        creator: '',
+        date: '',
+        type: '',
+        subject: '',
+        source: 'Bibliothèque nationale de France',
+        cote: '',
+        pageCount: null,
+        thumbnailUrl,
+        lqipUrl,
+        gallicaPageUrl: `https://gallica.bnf.fr/${normalizedArk}`,
+        pageUris: null,
+        imgWidth: 400,
+        imgHeight: 300
+    };
+}
+
+function prefetchPageCountsForBatch(startIndex, count) {
+    if (!ENABLE_BACKGROUND_MANIFEST_PREFETCH) return;
+    const limit = Math.max(0, Math.min(count || 0, PAGECOUNT_PREFETCH_PER_BATCH));
+    if (!limit) return;
+
+    for (let offset = 0; offset < limit; offset++) {
+        enqueuePrefetch(startIndex + offset);
+    }
+}
+
+
 /**
  * Lance une nouvelle recherche.
  * 1. Récupère la requête utilisateur.
@@ -37,9 +174,18 @@ function setRandomHeroBackdrop() {
  */
 async function initNewSearch() {
     const queryInput = document.getElementById('searchInput');
-    const query = queryInput ? queryInput.value.trim() : "";
+    let query = queryInput ? queryInput.value.trim() : "";
 
     if (!query) return;
+
+    // Analyser l'intention en langage naturel
+    const intentResult = parseIntent(query);
+    if (intentResult.detected) {
+        console.log(`[Main] Intent detected: "${query}" → "${intentResult.transformed}"`);
+        query = intentResult.transformed;
+        // Mettre à jour le champ de recherche pour montrer la transformation
+        if (queryInput) queryInput.value = query;
+    }
 
     console.log(`[Main] Starting search for: ${query}`);
 
@@ -48,6 +194,9 @@ async function initNewSearch() {
     state.items = []; // On vide la liste des items
     state.nextRecord = 1;
     state.hasMore = true;
+    _isLoadingMore = false;
+    _prefetchQueue.length = 0;
+    _activePrefetchCount = 0;
 
     UI.clearResults();
     UI.showLoader(true);
@@ -67,14 +216,14 @@ async function initNewSearch() {
     if (errorMessage) errorMessage.classList.add('hidden');
 
     try {
-        // 1. Fetch SRU (XML) - 50 items pour commencer
+        // 1. Fetch SRU (XML) - lot initial réduit pour limiter la charge réseau
         console.log("[Main] Fetching SRU...");
-        const xmlText = await fetchSRU(query, 1, 50);
-        const { arkIds, totalRecords } = parseSRUResponse(xmlText);
+        const xmlText = await fetchSRU(query, 1, INITIAL_RECORDS);
+        const { arkIds, totalRecords, recordCount } = parseSRUResponse(xmlText);
         console.log(`[Main] Parsed ${arkIds.length} ARKs.`);
 
         if (!arkIds || arkIds.length === 0) {
-            UI.showError("Aucun résultat trouvé.");
+            UI.showError(t('errors.noResults'));
             return;
         }
 
@@ -84,51 +233,35 @@ async function initNewSearch() {
         // Save total results into state and update nextRecord for pagination
         state.totalResults = totalRecords || null;
 
-        const lightweightItems = arkIds.map(ark => {
-            const normalizedArk = ark.replace(/^ark:\/\/12148\//, '');
-            const thumbnailUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/400,/0/native.jpg`;
-            const lqipUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/40,/0/native.jpg`;
-
-            return {
-                arkId: normalizedArk,
-                title: '',
-                creator: '',
-                date: '',
-                type: '',
-                source: 'Bibliothèque nationale de France',
-                cote: '',
-                pageCount: null,
-                thumbnailUrl,
-                lqipUrl,
-                gallicaPageUrl: `https://gallica.bnf.fr/${normalizedArk}`,
-                pageUris: null,
-                imgWidth: 400,
-                imgHeight: 300
-            };
-        });
+        const lightweightItems = arkIds.map(createLightweightItem);
 
         // Save and render quickly — much faster because we avoid many network calls.
         const startIndex = state.items.length;
         state.items.push(...lightweightItems);
         UI.displayImageGrid(lightweightItems, startIndex);
+        prefetchPageCountsForBatch(startIndex, lightweightItems.length);
 
         // Update counters (loaded / total)
         UI.updateResultsCount(state.totalResults, state.items.length);
 
         // update pagination state
-        state.nextRecord = (state.nextRecord || 1) + arkIds.length;
-        state.hasMore = state.totalResults ? (state.items.length < state.totalResults) : true;
+        const initialConsumed = Number(recordCount) || arkIds.length || 0;
+        state.nextRecord = (state.nextRecord || 1) + initialConsumed;
+        if (state.totalResults) {
+            state.hasMore = state.items.length < state.totalResults;
+        } else {
+            state.hasMore = initialConsumed >= INITIAL_RECORDS;
+        }
 
         // wire the infinite scroll sentinel to fetch more when near bottom
         setupLoadMoreObserver();
+        updateLoadMoreControls();
 
-        // Setup a prefetch observer so we fetch manifests for items that become visible
-        // (lazy prefetch to speed up modal opens while remaining conservative).
-        setupPrefetchObserver(startIndex, lightweightItems.length);
+        // Prefetch a small batch of manifests to show page counts early.
 
     } catch (error) {
         console.error("[Main] Search failed:", error);
-        UI.showError("Une erreur est survenue lors de la recherche. Vérifiez la console.");
+        UI.showError(t('errors.searchFailed'));
     } finally {
         UI.showLoader(false);
         // Mettre à jour l'URL avec la nouvelle recherche (result index à 0, page à 1)
@@ -187,56 +320,70 @@ async function initNewSearch() {
 }
 
 async function loadMoreResults() {
-    if (!state.hasMore) return;
+    if (!state.hasMore || _isLoadingMore) return;
+    _isLoadingMore = true;
     UI.showLoader(true);
 
     try {
-        const xmlText = await fetchSRU(state.query, state.nextRecord, RECORDS_PER_PAGE);
-        const { arkIds, totalRecords } = parseSRUResponse(xmlText);
+        let totalAppended = 0;
+        let scannedPages = 0;
 
-        state.totalResults = totalRecords || state.totalResults;
+        while (state.hasMore && scannedPages < LOAD_MORE_MAX_SCAN_PAGES && totalAppended === 0) {
+            const currentStart = state.nextRecord;
+            const xmlText = await fetchSRU(state.query, currentStart, RECORDS_PER_PAGE);
+            const { arkIds, totalRecords, recordCount } = parseSRUResponse(xmlText);
 
-        const lightweightItems = arkIds.map(ark => {
-            const thumbnailUrl = `https://gallica.bnf.fr/iiif/${ark}/f1/full/400,/0/native.jpg`;
-            const lqipUrl = `https://gallica.bnf.fr/iiif/${ark}/f1/full/40,/0/native.jpg`;
-            return {
-                arkId: ark,
-                title: '',
-                creator: '',
-                date: '',
-                type: '',
-                source: 'Bibliothèque nationale de France',
-                cote: '',
-                pageCount: null,
-                thumbnailUrl,
-                lqipUrl,
-                gallicaPageUrl: `https://gallica.bnf.fr/${ark}`,
-                pageUris: null,
-                imgWidth: 400,
-                imgHeight: 300
-            };
-        });
+            state.totalResults = totalRecords || state.totalResults;
 
-        const startIndex = state.items.length;
-        state.items.push(...lightweightItems);
-        UI.displayImageGrid(lightweightItems, startIndex);
+            const consumed = Number(recordCount) || 0;
+            if (consumed <= 0) {
+                state.hasMore = false;
+                break;
+            }
 
-        state.nextRecord += arkIds.length;
-        state.hasMore = state.totalResults ? (state.items.length < state.totalResults) : true;
+            state.nextRecord = currentStart + consumed;
 
-        // update counters and prefetch observers for new chunk
+            if (arkIds && arkIds.length > 0) {
+                const lightweightItems = arkIds.map(createLightweightItem);
+                const startIndex = state.items.length;
+                state.items.push(...lightweightItems);
+                UI.displayImageGrid(lightweightItems, startIndex);
+                prefetchPageCountsForBatch(startIndex, lightweightItems.length);
+                totalAppended += lightweightItems.length;
+            }
+
+            const reachedKnownEnd = !!state.totalResults && state.nextRecord > state.totalResults;
+            const canKeepScanningUnknownTotal = !state.totalResults && consumed >= RECORDS_PER_PAGE;
+            state.hasMore = !reachedKnownEnd && (!!state.totalResults || canKeepScanningUnknownTotal);
+            scannedPages += 1;
+        }
+
+        if (totalAppended === 0 && scannedPages >= LOAD_MORE_MAX_SCAN_PAGES) {
+            state.hasMore = false;
+        }
+
         UI.updateResultsCount(state.totalResults, state.items.length);
-        setupPrefetchObserver(startIndex, lightweightItems.length);
+        updateLoadMoreControls();
     } catch (e) {
         console.warn('loadMoreResults failed', e);
     } finally {
+        _isLoadingMore = false;
         UI.showLoader(false);
+        updateLoadMoreControls();
     }
 }
 
 // Infinite-scroll sentinel observer
 let _sentinelObserver = null;
 function setupLoadMoreObserver() {
+    if (USE_MANUAL_LOAD_MORE) {
+        if (_sentinelObserver) {
+            _sentinelObserver.disconnect();
+            _sentinelObserver = null;
+        }
+        return;
+    }
+
     if (_sentinelObserver) return;
     const sentinel = document.getElementById('scrollSentinel');
     if (!sentinel) return;
@@ -252,9 +399,99 @@ function setupLoadMoreObserver() {
     _sentinelObserver.observe(sentinel);
 }
 
+function updateLoadMoreControls() {
+    const wrap = document.getElementById('loadMoreWrap');
+    const btn = document.getElementById('loadMoreBtn');
+    const end = document.getElementById('endOfResults');
+    const hasResults = state.items && state.items.length > 0;
+    const hasActiveSearch = !!(state.query && state.query.trim());
+
+    if (!wrap || !btn || !end) return;
+
+    if (!hasActiveSearch || !hasResults) {
+        wrap.classList.add('hidden');
+        end.classList.add('hidden');
+        return;
+    }
+
+    if (state.hasMore) {
+        end.classList.add('hidden');
+        wrap.classList.remove('hidden');
+        btn.disabled = !!_isLoadingMore;
+        btn.textContent = _isLoadingMore ? t('loadMore.loading') : t('loadMore.cta');
+    } else {
+        wrap.classList.add('hidden');
+        end.classList.remove('hidden');
+    }
+}
+
 // Prefetch logic: observe cards and fetch manifests for near-viewport items
-const _fetching = new Set();
+// Prefetch queue management (uses ManifestLoader internally)
+const _prefetchQueue = [];
+const PREFETCH_MAX_CONCURRENCY = 1;
+const PREFETCH_DRAIN_DELAY_MS = 800;
+const PREFETCH_RATE_LIMIT_PAUSE_MS = 30000; // Pause prefetch for 30s if rate limited
+let _activePrefetchCount = 0;
+let _backgroundPrefetchPaused = false;
+let _prefetchAutopaused = false;
+let _prefetchAutopausedUntil = 0;
+
+function enqueuePrefetch(index) {
+    const item = state.items[index];
+    if (!item) return;
+    // ManifestLoader gère les retries, backoff et deduplication intelligemment
+    if (_prefetchQueue.includes(index)) return; 
+    _prefetchQueue.push(index);
+    drainPrefetchQueue();
+}
+
+function pauseBackgroundPrefetch() {
+    _backgroundPrefetchPaused = true;
+}
+
+function resumeBackgroundPrefetch() {
+    _backgroundPrefetchPaused = false;
+    drainPrefetchQueue();
+}
+
+function drainPrefetchQueue() {
+    if (_backgroundPrefetchPaused) return;
+
+    if (ManifestLoader.isRateLimited()) {
+        _prefetchAutopaused = true;
+        _prefetchAutopausedUntil = Date.now() + PREFETCH_RATE_LIMIT_PAUSE_MS;
+        return;
+    }
+    
+    // Auto-pause protection: if prefetch detected rate limit, pause for 30s
+    if (_prefetchAutopaused && Date.now() < _prefetchAutopausedUntil) {
+        return;
+    }
+    _prefetchAutopaused = false;
+
+    while (_activePrefetchCount < PREFETCH_MAX_CONCURRENCY && _prefetchQueue.length > 0) {
+        const nextIndex = _prefetchQueue.shift();
+        _activePrefetchCount += 1;
+
+        prefetchManifestForIndex(nextIndex)
+            .catch((e) => {
+                console.debug('Prefetch queue item failed', e);
+                // If rate limit detected, auto-pause prefetch
+                if (e.message && e.message.includes('429')) {
+                    console.warn('[Main] Rate limit detected in prefetch, pausing for 30s');
+                    _prefetchAutopaused = true;
+                    _prefetchAutopausedUntil = Date.now() + PREFETCH_RATE_LIMIT_PAUSE_MS;
+                }
+            })
+            .finally(() => {
+                _activePrefetchCount = Math.max(0, _activePrefetchCount - 1);
+                setTimeout(drainPrefetchQueue, PREFETCH_DRAIN_DELAY_MS);
+            });
+    }
+}
+
 function setupPrefetchObserver(startIndex, count) {
+    if (!ENABLE_BACKGROUND_MANIFEST_PREFETCH) return;
     if (typeof IntersectionObserver === 'undefined') return;
 
     const grid = document.getElementById('resultsGrid');
@@ -270,7 +507,7 @@ function setupPrefetchObserver(startIndex, count) {
 
             // Only prefetch if within our new batch range
             if (idx >= startIndex && idx < startIndex + count) {
-                prefetchManifestForIndex(idx);
+                enqueuePrefetch(idx);
                 observer.unobserve(el);
             }
         }
@@ -283,26 +520,301 @@ function setupPrefetchObserver(startIndex, count) {
     }
 }
 
-async function prefetchManifestForIndex(index) {
-    if (_fetching.has(index)) return;
-    const item = state.items[index];
-    if (!item || (item.pageUris && item.pageCount !== null)) return;
+function normalizeContextualTerm(value) {
+    if (!value) return '';
+    return String(value)
+        .replace(/["“”]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
 
-    _fetching.add(index);
+function extractYear(value) {
+    if (!value) return '';
+    const match = String(value).match(/\b(1[5-9]\d{2}|20\d{2})\b/);
+    return match ? match[1] : '';
+}
+
+function runModalSearch(query) {
+    const normalized = normalizeContextualTerm(query);
+    if (!normalized) return;
+
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+        searchInput.value = normalized;
+    }
+
+    closeModal();
+    initNewSearch();
+}
+
+function clearModalRetries() {
+    for (const timerId of _modalRetryTimers.values()) {
+        clearTimeout(timerId);
+    }
+    _modalRetryTimers.clear();
+}
+
+function scheduleModalRetry(arkId, itemIndex) {
+    if (!arkId || _modalRetryTimers.has(arkId)) return;
+    const timerId = setTimeout(() => {
+        _modalRetryTimers.delete(arkId);
+        const modal = document.getElementById('imageModal');
+        const isModalOpen = modal && !modal.classList.contains('hidden');
+        if (!isModalOpen || state.currentIndex !== itemIndex) return;
+        loadManifestForModal(itemIndex, arkId, true);
+    }, MODAL_RATE_LIMIT_RETRY_MS);
+    _modalRetryTimers.set(arkId, timerId);
+}
+
+function setModalSearchAction(element, query, title) {
+    if (!element) return;
+
+    if (query) {
+        element.dataset.query = query;
+        element.classList.add('modal-meta-link-enabled');
+        element.setAttribute('role', 'button');
+        element.setAttribute('tabindex', '0');
+        if (title) element.setAttribute('title', title);
+    } else {
+        delete element.dataset.query;
+        element.classList.remove('modal-meta-link-enabled');
+        element.removeAttribute('role');
+        element.removeAttribute('tabindex');
+        element.removeAttribute('title');
+    }
+}
+
+function handleModalMetaSearchAction(event) {
+    const rawTarget = event.target;
+    if (!(rawTarget instanceof HTMLElement)) return;
+
+    const target = rawTarget.closest('[data-query]');
+    if (!(target instanceof HTMLElement)) return;
+    const query = target.dataset.query || '';
+    if (!query) return;
+
+    runModalSearch(query);
+}
+
+function handleModalMetaSearchKeyboard(event) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+
+    const rawTarget = event.target;
+    if (!(rawTarget instanceof HTMLElement)) return;
+    const target = rawTarget.closest('[data-query]');
+    if (!(target instanceof HTMLElement)) return;
+    const query = target.dataset.query || '';
+    if (!query) return;
+
+    event.preventDefault();
+    runModalSearch(query);
+}
+
+function isUnavailableMetaValue(value) {
+    const normalized = String(value || '').trim();
+    const localizedLoading = loadingLabel();
+    const localizedUnavailable = unavailableLabel();
+    return !normalized
+        || normalized === localizedLoading
+        || normalized === 'Chargement…'
+        || normalized === localizedUnavailable
+        || normalized.startsWith('Indisponible')
+        || normalized.startsWith('Unavailable')
+        || normalized.startsWith('No disponible');
+}
+
+function getPrioritizedTypes(item, failed) {
+    if (!item || failed) return [];
+
+    if (Array.isArray(item.types) && item.types.length) {
+        return item.types
+            .map((value) => normalizeContextualTerm(value))
+            .filter((value) => value && !isUnavailableMetaValue(value));
+    }
+
+    const fallbackType = normalizeContextualTerm(item.type || '');
+    return fallbackType && !isUnavailableMetaValue(fallbackType) ? [fallbackType] : [];
+}
+
+function renderModalTypes(modalTypeElement, item, failed) {
+    if (!modalTypeElement) return;
+
+    const types = getPrioritizedTypes(item, failed);
+
+    if (!types.length) {
+        const fallbackType = item.type && item.type.trim()
+            ? item.type
+            : (failed ? unavailableLabel() : loadingLabel());
+        modalTypeElement.textContent = fallbackType;
+        modalTypeElement.classList.remove('modal-type-list');
+        return;
+    }
+
+    modalTypeElement.innerHTML = '';
+    modalTypeElement.classList.add('modal-type-list');
+
+    const fragment = document.createDocumentFragment();
+    types.forEach((typeLabel) => {
+        const button = document.createElement('span');
+        button.className = 'modal-meta-link-enabled modal-type-pill';
+        button.textContent = typeLabel;
+        button.dataset.query = `type:${typeLabel}`;
+        button.setAttribute('role', 'button');
+        button.setAttribute('tabindex', '0');
+        button.setAttribute('title', t('meta.searchValue', { value: typeLabel }));
+        fragment.appendChild(button);
+    });
+
+    modalTypeElement.appendChild(fragment);
+}
+
+function getPrioritizedSubjects(item, failed) {
+    if (!item || failed) return [];
+
+    if (Array.isArray(item.subjects) && item.subjects.length) {
+        return item.subjects
+            .map((value) => normalizeContextualTerm(value))
+            .filter((value) => value && !isUnavailableMetaValue(value));
+    }
+
+    const fallbackSubject = normalizeContextualTerm(item.subject || '');
+    return fallbackSubject && !isUnavailableMetaValue(fallbackSubject) ? [fallbackSubject] : [];
+}
+
+function renderModalSubjects(modalSubjectElement, item, failed) {
+    if (!modalSubjectElement) return;
+
+    const subjects = getPrioritizedSubjects(item, failed);
+
+    if (!subjects.length) {
+        const fallbackSubject = item.subject && item.subject.trim()
+            ? item.subject
+            : (failed ? '—' : loadingLabel());
+        modalSubjectElement.textContent = fallbackSubject;
+        modalSubjectElement.classList.remove('modal-type-list');
+        return;
+    }
+
+    modalSubjectElement.innerHTML = '';
+    modalSubjectElement.classList.add('modal-type-list');
+
+    const fragment = document.createDocumentFragment();
+    subjects.forEach((subjectLabel) => {
+        const button = document.createElement('span');
+        button.className = 'modal-meta-link-enabled modal-type-pill';
+        button.textContent = subjectLabel;
+        button.dataset.query = `sujet:${subjectLabel}`;
+        button.setAttribute('role', 'button');
+        button.setAttribute('tabindex', '0');
+        button.setAttribute('title', t('meta.searchValue', { value: subjectLabel }));
+        fragment.appendChild(button);
+    });
+
+    modalSubjectElement.appendChild(fragment);
+}
+
+function hasManifestDetails(item) {
+    if (!item) return false;
+    const hasPages = !!(item.pageUris && item.pageCount !== null);
+    const hasTitle = typeof item.title === 'string' && item.title.trim().length > 0;
+    return hasPages && hasTitle;
+}
+
+function markManifestLoadFailed(index) {
+    const current = state.items[index];
+    if (!current) return;
+
+    const updated = Object.assign({}, current, { manifestLoadStatus: 'failed' });
+    state.items[index] = updated;
+
+    const modal = document.getElementById('imageModal');
+    const isModalOpen = modal && !modal.classList.contains('hidden');
+    if (isModalOpen && state.currentIndex === index) {
+        state.activeItem = updated;
+        updateModalMetadata(updated);
+        updateModalLinks(updated, index);
+    }
+}
+
+async function prefetchManifestForIndex(index) {
+    const item = state.items[index];
+    if (!item) return;
+
     try {
-        const full = await fetchManifestData(item.arkId);
-        if (full) {
-            const merged = Object.assign({}, item, full);
+        const manifest = await ManifestLoader.loadManifestForPrefetch(item.arkId);
+        if (manifest && manifest.pageCount) {
+            // Mettre à jour l'item dans state avec les données du manifest
+            const merged = Object.assign({}, item, manifest);
             state.items[index] = merged;
-            // update UI with pageCount if we discovered it
-            if (merged.pageCount && merged.pageCount > 1) {
-                try { UI.updateCardPageCount(index, merged.pageCount); } catch (e) { console.debug(e); }
+            
+            // Mettre à jour le badge de nombre de pages sur la carte
+            if (manifest.pageCount > 1) {
+                try {
+                    UI.updateCardPageCount(index, manifest.pageCount);
+                } catch (e) {
+                    console.debug('[Main] Failed to update page count badge:', e);
+                }
             }
         }
     } catch (e) {
-        console.warn('Prefetch manifest failed for', item && item.arkId, e);
+        console.debug('[Main] Prefetch failed for', item.arkId);
+    }
+}
+
+async function reloadCurrentManifest() {
+    const itemIndex = state.currentIndex;
+    const item = state.items[itemIndex];
+    if (!item) return;
+
+    const reloadBtn = document.getElementById('modalReloadBtn');
+    if (reloadBtn) {
+        reloadBtn.disabled = true;
+        reloadBtn.textContent = t('meta.reloading');
+    }
+
+    // Start loading manifest
+    pauseBackgroundPrefetch();
+    try {
+        console.log(`[Main] Reloading manifest for ${item.arkId}`);
+        
+        // Use ManifestLoader with progress callback
+        const manifest = await ManifestLoader.loadManifestForReload(item.arkId, {
+            onProgress: (status) => {
+                console.debug(`[Main] Reload progress: ${status}`);
+            }
+        });
+
+        if (!manifest) throw new Error('Empty manifest');
+
+        // Update state and UI
+        const modal = document.getElementById('imageModal');
+        const isModalOpen = modal && !modal.classList.contains('hidden');
+        if (isModalOpen && state.currentIndex === itemIndex) {
+            const merged = Object.assign({}, item, manifest);
+            merged.manifestLoadStatus = 'ready';
+            state.items[itemIndex] = merged;
+            state.activeItem = merged;
+            
+            updateModalMetadata(merged);
+            updateModalLinks(merged, itemIndex);
+            updateModalImage();
+            
+            console.log(`[Main] ✓ Manifest reloaded for ${item.arkId}`);
+        }
+    } catch (error) {
+        console.warn(`[Main] Failed to reload manifest: ${error.message}`);
+        const failureCount = ManifestLoader.getFailureCount(item.arkId);
+        if (reloadBtn) {
+            reloadBtn.textContent = t('meta.reloadRetry');
+        }
     } finally {
-        _fetching.delete(index);
+        resumeBackgroundPrefetch();
+        if (reloadBtn) {
+            reloadBtn.disabled = false;
+            setTimeout(() => {
+                reloadBtn.innerHTML = `<i class="fas fa-rotate-right"></i><span class="modal-btn-text">${t('meta.reloadCard')}</span>`;
+            }, 1200);
+        }
     }
 }
 
@@ -310,36 +822,66 @@ async function prefetchManifestForIndex(index) {
  * Ouvre la modale pour afficher un item en détail.
  * @param {number} itemIndex - Index de l'item dans state.items.
  */
-function openImageModal(itemIndex) {
-    let item = state.items[itemIndex];
+function loadManifestForModal(itemIndex, arkId, isRetry = false) {
+    const item = state.items[itemIndex];
     if (!item) return;
 
-    // If we already have manifest details, open immediately.
-    if (item.pageUris && item.pageCount !== null) {
-        _openModalWithItem(itemIndex);
+    if (!isRetry) {
+        console.log(`[Main] Loading manifest for modal: ${arkId}`);
+    } else {
+        console.log(`[Main] Retrying manifest for modal: ${arkId}`);
+    }
+
+    ManifestLoader.loadManifestForModal(arkId).then((manifest) => {
+        if (!manifest) {
+            console.warn(`[Main] Empty manifest returned for ${arkId}`);
+            markManifestLoadFailed(itemIndex);
+            return;
+        }
+
+        const modal = document.getElementById('imageModal');
+        const isModalOpen = modal && !modal.classList.contains('hidden');
+        if (!isModalOpen || state.currentIndex !== itemIndex) {
+            console.debug('[Main] Modal closed or index changed, skipping update');
+            return;
+        }
+
+        const merged = Object.assign({}, item, manifest);
+        merged.manifestLoadStatus = 'ready';
+        state.items[itemIndex] = merged;
+        state.activeItem = merged;
+
+        if (merged.pageCount && merged.pageCount > 1) {
+            try { UI.updateCardPageCount(itemIndex, merged.pageCount); } catch (e) { console.debug(e); }
+        }
+
+        updateModalMetadata(merged);
+        updateModalLinks(merged, itemIndex);
+        updateModalImage();
+
+        console.log(`[Main] ✓ Manifest loaded for modal: ${arkId}`);
+    }).catch((error) => {
+        console.warn(`[Main] Failed to load manifest for modal: ${error.message}`);
+        if (error.message && error.message.includes('429')) {
+            scheduleModalRetry(arkId, itemIndex);
+            return;
+        }
+        markManifestLoadFailed(itemIndex);
+    });
+}
+
+function openImageModal(itemIndex) {
+    const item = state.items[itemIndex];
+    if (!item) return;
+
+    _openModalWithItem(itemIndex);
+
+    if (hasManifestDetails(item)) {
+        console.log(`[Main] Manifest already loaded for ${item.arkId}`);
         return;
     }
 
-    // Otherwise, fetch the full manifest on demand and merge it into state.items for future use.
-    (async () => {
-        if (!item.pageUris || item.pageCount === null) {
-            try {
-                const full = await fetchManifestData(item.arkId);
-                if (full) {
-                    // merge fields into the existing item object
-                    const merged = Object.assign({}, item, full);
-                    state.items[itemIndex] = merged;
-                    item = merged;
-                    // ensure activeItem in state is updated if needed
-                    if (state.currentIndex === itemIndex) state.activeItem = merged;
-                }
-            } catch (e) {
-                console.warn('Failed to lazily load manifest for modal', e);
-            }
-        }
-        // Continue to open modal with enriched item
-        _openModalWithItem(itemIndex);
-    })();
+    loadManifestForModal(itemIndex, item.arkId);
 }
 
 // Helper: open modal using the (possibly enriched) item in state.items
@@ -381,15 +923,45 @@ function updateModalMetadata(item) {
     const modalCreator = document.getElementById('modalCreator');
     const modalDate = document.getElementById('modalDate');
     const modalType = document.getElementById('modalType');
+    const modalSubject = document.getElementById('modalSubject');
     const modalSource = document.getElementById('modalSource');
     const modalCote = document.getElementById('modalCote');
 
-    if (modalTitle) modalTitle.textContent = item.title || 'Sans titre';
-    if (modalCreator) modalCreator.textContent = item.creator || 'Inconnu';
-    if (modalDate) modalDate.textContent = item.date || 'Non spécifié';
-    if (modalType) modalType.textContent = item.type || 'Non spécifié';
-    if (modalSource) modalSource.textContent = item.source || 'Bibliothèque nationale de France';
-    if (modalCote) modalCote.textContent = item.cote || 'Non spécifié';
+    const failed = item.manifestLoadStatus === 'failed';
+    const fallbackTitle = item.arkId
+        ? t('modal.documentWithArk', { arkId: item.arkId })
+        : t('modal.defaultTitle');
+
+    const title = item.title && item.title.trim()
+        ? item.title
+        : (failed ? fallbackTitle : loadingLabel());
+    const creator = item.creator && item.creator.trim()
+        ? item.creator
+        : (failed ? unavailableLabel() : loadingLabel());
+    const date = item.date && item.date.trim()
+        ? item.date
+        : (failed ? unavailableLabel() : loadingLabel());
+    
+    if (modalTitle) modalTitle.textContent = title;
+    if (modalCreator) modalCreator.textContent = creator;
+    if (modalDate) modalDate.textContent = date;
+    renderModalTypes(modalType, item, failed);
+    renderModalSubjects(modalSubject, item, failed);
+    if (modalSource) modalSource.textContent = item.source || t('meta.sourceDefault');
+    if (modalCote) modalCote.textContent = item.cote || t('meta.coteDefault');
+
+    const authorQuery = (!failed && creator && creator !== loadingLabel() && creator !== t('common.unknown') && !creator.startsWith(unavailableLabel()))
+        ? `auteur:${normalizeContextualTerm(creator)}`
+        : '';
+    const year = extractYear(date);
+    const dateQuery = (!failed && date && date !== loadingLabel() && !date.startsWith(unavailableLabel()))
+        ? `date:${year || normalizeContextualTerm(date)}`
+        : '';
+    setModalSearchAction(modalCreator, authorQuery, authorQuery ? t('meta.searchValue', { value: creator }) : '');
+    setModalSearchAction(modalDate, dateQuery, dateQuery ? t('meta.searchValue', { value: date }) : '');
+    
+    // Mettre à jour le bouton favori
+    updateToggleFavoriteButton();
 }
 
 /**
@@ -470,6 +1042,13 @@ function closeModal() {
     const modal = document.getElementById('imageModal');
     if (modal) modal.classList.add('hidden');
     state.activeItem = null;
+    clearModalRetries();
+
+    const shouldReturnToFavorites = _returnToFavoritesOnClose;
+    _returnToFavoritesOnClose = false;
+    if (shouldReturnToFavorites) {
+        openFavoritesModal();
+    }
     
     // Mettre à jour l'URL pour revenir à la liste (sans paramètres de résultat/page)
     updateURL({ search: state.query, resultIndex: 0, page: 1 }, true);
@@ -579,14 +1158,14 @@ function copyCurrentArk() {
             const btn = document.getElementById('modalCopyBtn');
             if (btn) {
                 const originalHTML = btn.innerHTML;
-                btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> <span class="hidden sm:inline">Copié !</span>';
+                btn.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i> <span class="hidden sm:inline">${t('actions.copied')}</span>`;
                 setTimeout(() => {
                     btn.innerHTML = originalHTML;
                 }, 2000);
             }
         }).catch(err => {
             console.error('Failed to copy ARK:', err);
-            alert('Impossible de copier l\'ARK');
+            alert(t('errors.copyArkFailed'));
         });
     } else {
         // Fallback pour les navigateurs plus anciens
@@ -602,14 +1181,14 @@ function copyCurrentArk() {
             const btn = document.getElementById('modalCopyBtn');
             if (btn) {
                 const originalHTML = btn.innerHTML;
-                btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> <span class="hidden sm:inline">Copié !</span>';
+                btn.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i> <span class="hidden sm:inline">${t('actions.copied')}</span>`;
                 setTimeout(() => {
                     btn.innerHTML = originalHTML;
                 }, 2000);
             }
         } catch (err) {
             console.error('Fallback copy failed:', err);
-            alert('Impossible de copier l\'ARK');
+            alert(t('errors.copyArkFailed'));
         }
         document.body.removeChild(textArea);
     }
@@ -653,6 +1232,14 @@ function handleModalKeyboard(event) {
             event.preventDefault();
             navigateResult(1); // Navigation entre résultats
             break;
+        case 'ArrowUp':
+            event.preventDefault();
+            handlePageNavigation(-1); // Page précédente
+            break;
+        case 'ArrowDown':
+            event.preventDefault();
+            handlePageNavigation(1); // Page suivante
+            break;
         case 'Escape':
             event.preventDefault();
             closeModal();
@@ -662,6 +1249,18 @@ function handleModalKeyboard(event) {
 
 // Initialisation des event listeners
 document.addEventListener('DOMContentLoaded', () => {
+    initI18n();
+    applyTranslations(document);
+    setupLanguageSelector();
+    onLanguageChange((lang) => {
+        const selector = document.getElementById('languageSelect');
+        if (selector && selector.value !== lang) selector.value = lang;
+        refreshLocalizedUI();
+    });
+
+    // Initialiser le compteur de favoris
+    updateFavoritesCounter();
+
     // Écouter les touches clavier pour la navigation
     document.addEventListener('keydown', handleModalKeyboard);
     
@@ -669,6 +1268,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInput = document.getElementById('searchInput');
     const searchBtn = document.getElementById('searchBtn');
     const searchIcon = document.querySelector('.search-icon');
+    const randomBtn = document.getElementById('randomBtn');
+    const favoritesBtn = document.getElementById('favoritesBtn');
+    const closeFavoritesBtn = document.getElementById('closeFavoritesBtn');
+    const toggleFavoriteBtn = document.getElementById('toggleFavoriteBtn');
     
     if (searchInput) {
         searchInput.addEventListener('keydown', (e) => {
@@ -689,6 +1292,36 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     
+    // Bouton recherche aléatoire
+    if (randomBtn) {
+        randomBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            runRandomSearch();
+        });
+    }
+    
+    // Bouton et modal favoris
+    if (favoritesBtn) {
+        favoritesBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            openFavoritesModal();
+        });
+    }
+    if (closeFavoritesBtn) {
+        closeFavoritesBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            closeFavoritesModal();
+        });
+    }
+    
+    // Bouton toggle favori dans le modal image
+    if (toggleFavoriteBtn) {
+        toggleFavoriteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleCurrentFavorite();
+        });
+    }
+    
     // Event listeners du modal
     const closeModalBtn = document.getElementById('closeModalBtn');
     const prevResultBtn = document.getElementById('prevResultBtn');
@@ -696,6 +1329,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const prevPageBtn = document.getElementById('prevPageBtn');
     const nextPageBtn = document.getElementById('nextPageBtn');
     const modalCopyBtn = document.getElementById('modalCopyBtn');
+    const modalReloadBtn = document.getElementById('modalReloadBtn');
+    const modalCreator = document.getElementById('modalCreator');
+    const modalDate = document.getElementById('modalDate');
+    const modalType = document.getElementById('modalType');
+    const modalSubject = document.getElementById('modalSubject');
+    const loadMoreBtn = document.getElementById('loadMoreBtn');
     
     if (closeModalBtn) closeModalBtn.addEventListener('click', (e) => { e.stopPropagation(); closeModal(); });
     if (prevResultBtn) prevResultBtn.addEventListener('click', (e) => { e.stopPropagation(); navigateResult(-1); });
@@ -703,6 +1342,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (prevPageBtn) prevPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(-1); });
     if (nextPageBtn) nextPageBtn.addEventListener('click', (e) => { e.stopPropagation(); handlePageNavigation(1); });
     if (modalCopyBtn) modalCopyBtn.addEventListener('click', (e) => { e.stopPropagation(); copyCurrentArk(); });
+    if (modalReloadBtn) modalReloadBtn.addEventListener('click', (e) => { e.stopPropagation(); reloadCurrentManifest(); });
+    if (modalCreator) {
+        modalCreator.addEventListener('click', handleModalMetaSearchAction);
+        modalCreator.addEventListener('keydown', handleModalMetaSearchKeyboard);
+    }
+    if (modalDate) {
+        modalDate.addEventListener('click', handleModalMetaSearchAction);
+        modalDate.addEventListener('keydown', handleModalMetaSearchKeyboard);
+    }
+    if (modalType) {
+        modalType.addEventListener('click', handleModalMetaSearchAction);
+        modalType.addEventListener('keydown', handleModalMetaSearchKeyboard);
+    }
+    if (modalSubject) {
+        modalSubject.addEventListener('click', handleModalMetaSearchAction);
+        modalSubject.addEventListener('keydown', handleModalMetaSearchKeyboard);
+    }
+    if (loadMoreBtn) loadMoreBtn.addEventListener('click', (e) => { e.preventDefault(); loadMoreResults(); });
     
     // Initialiser le listener pour les événements back/forward du navigateur
     setupHistoryListener(handleHistoryChange);
@@ -712,6 +1369,8 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Backdrop hero aléatoire
     setRandomHeroBackdrop();
+
+    updateLoadMoreControls();
 });
 
 /**
@@ -745,54 +1404,43 @@ async function restoreStateFromURL() {
     state.items = [];
     state.nextRecord = 1;
     state.hasMore = true;
+    _isLoadingMore = false;
+    _prefetchQueue.length = 0;
+    _activePrefetchCount = 0;
     
     UI.clearResults();
     UI.showLoader(true);
     
     try {
-        const xmlText = await fetchSRU(urlState.search, 1, 50);
-        const { arkIds, totalRecords } = parseSRUResponse(xmlText);
+        const xmlText = await fetchSRU(urlState.search, 1, INITIAL_RECORDS);
+        const { arkIds, totalRecords, recordCount } = parseSRUResponse(xmlText);
         
         if (!arkIds || arkIds.length === 0) {
-            UI.showError("Aucun résultat trouvé.");
+            UI.showError(t('errors.noResults'));
             return;
         }
         
         state.totalResults = totalRecords || null;
         
-        const lightweightItems = arkIds.map(ark => {
-            const normalizedArk = ark.replace(/^ark:\/\/12148\//, '');
-            const thumbnailUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/400,/0/native.jpg`;
-            const lqipUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/40,/0/native.jpg`;
-            
-            return {
-                arkId: normalizedArk,
-                title: '',
-                creator: '',
-                date: '',
-                type: '',
-                source: 'Bibliothèque nationale de France',
-                cote: '',
-                pageCount: null,
-                thumbnailUrl,
-                lqipUrl,
-                gallicaPageUrl: `https://gallica.bnf.fr/${normalizedArk}`,
-                pageUris: null,
-                imgWidth: 400,
-                imgHeight: 300
-            };
-        });
+        const lightweightItems = arkIds.map(createLightweightItem);
         
         const startIndex = state.items.length;
         state.items.push(...lightweightItems);
         UI.displayImageGrid(lightweightItems, startIndex);
+        prefetchPageCountsForBatch(startIndex, lightweightItems.length);
         UI.updateResultsCount(state.totalResults, state.items.length);
         
-        state.nextRecord = (state.nextRecord || 1) + arkIds.length;
-        state.hasMore = state.totalResults ? (state.items.length < state.totalResults) : true;
+        const restoredConsumed = Number(recordCount) || arkIds.length || 0;
+        state.nextRecord = (state.nextRecord || 1) + restoredConsumed;
+        if (state.totalResults) {
+            state.hasMore = state.items.length < state.totalResults;
+        } else {
+            state.hasMore = restoredConsumed >= INITIAL_RECORDS;
+        }
         
         setupLoadMoreObserver();
-        setupPrefetchObserver(startIndex, lightweightItems.length);
+        updateLoadMoreControls();
+        // No manifest prefetch observer when using modal-only loading.
         
         // Ouvrir le résultat spécifié dans l'URL si valide
         if (urlState.resultIndex >= 0 && urlState.resultIndex < state.items.length) {
@@ -820,7 +1468,7 @@ async function restoreStateFromURL() {
         
     } catch (error) {
         console.error("[Main] Restore from URL failed:", error);
-        UI.showError("Erreur lors de la restauration de la recherche.");
+        UI.showError(t('errors.restoreFailed'));
     } finally {
         UI.showLoader(false);
     }
@@ -838,6 +1486,174 @@ function handleHistoryChange(urlState) {
     
     // Restaurer l'état depuis l'URL
     restoreStateFromURL();
+}
+
+/**
+ * Lance une recherche aléatoire
+ */
+function runRandomSearch() {
+    const randomQuery = RANDOM_QUERIES[Math.floor(Math.random() * RANDOM_QUERIES.length)];
+    console.log('[Main] Running random search:', randomQuery);
+    
+    const searchInput = document.getElementById('searchInput');
+    if (searchInput) {
+        searchInput.value = randomQuery;
+    }
+    
+    initNewSearch();
+}
+
+/**
+ * Ouvre le modal des favoris
+ */
+function openFavoritesModal() {
+    const modal = document.getElementById('favoritesModal');
+    if (!modal) return;
+    
+    renderFavoritesList();
+    updateFavoritesCounter();
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
+
+/**
+ * Ferme le modal des favoris
+ */
+function closeFavoritesModal() {
+    const modal = document.getElementById('favoritesModal');
+    if (!modal) return;
+    
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+}
+
+/**
+ * Affiche la liste des favoris dans le modal
+ */
+function renderFavoritesList() {
+    const container = document.getElementById('favoritesGrid');
+    if (!container) return;
+    
+    const favorites = Favorites.getAllFavorites();
+    
+    if (favorites.length === 0) {
+        container.innerHTML = '<p class="favorites-empty-message">Aucun favori pour le moment. Cliquez sur l\'étoile lors de la consultation d\'un document pour l\'ajouter à vos favoris.</p>';
+        updateFavoritesCounter();
+        return;
+    }
+    
+    container.innerHTML = favorites.map(item => `
+        <div class="favorite-item" data-ark="${item.arkId}">
+            <div class="favorite-thumbnail-wrap" onclick="openFavoriteInModal('${item.arkId}')" style="cursor: pointer;">
+                <img src="${item.thumbnailUrl}" alt="${item.title || item.arkId}" class="favorite-thumbnail">
+                <button class="favorite-remove-btn" onclick="event.stopPropagation(); removeFavoriteFromList('${item.arkId}')" title="Retirer des favoris">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="favorite-meta">
+                <h4 class="favorite-title">${item.title || 'Sans titre'}</h4>
+                ${item.creator ? `<p class="favorite-creator">${item.creator}</p>` : ''}
+                ${item.date ? `<p class="favorite-date">${item.date}</p>` : ''}
+            </div>
+            <div class="favorite-actions">
+                <a href="https://gallica.bnf.fr/${item.arkId}" target="_blank" rel="noopener" class="favorite-link-btn" title="Voir sur Gallica">
+                    <i class="fas fa-external-link-alt"></i>
+                </a>
+                <a href="${item.thumbnailUrl.replace('/400,/', '/full/')}" target="_blank" rel="noopener" class="favorite-download-btn" title="Télécharger en HD">
+                    <i class="fas fa-download"></i>
+                </a>
+            </div>
+        </div>
+    `).join('');
+    updateFavoritesCounter();
+}
+
+/**
+ * Retire un favori de la liste et met à jour l'affichage
+ */
+function removeFavoriteFromList(arkId) {
+    Favorites.removeFavorite(arkId);
+    renderFavoritesList();
+    updateFavoritesCounter();
+    
+    // Mettre à jour le bouton favori dans le modal si c'est l'item actif
+    if (state.activeItem && state.activeItem.arkId === arkId) {
+        updateToggleFavoriteButton();
+    }
+}
+
+/**
+ * Met à jour le compteur de favoris dans le header
+ */
+function updateFavoritesCounter() {
+    const counter = document.getElementById('favoritesCounter');
+    if (!counter) return;
+    
+    const count = Favorites.getFavoritesCount();
+    counter.textContent = count;
+    counter.classList.toggle('hidden', count === 0);
+}
+
+/**
+ * Toggle le statut favori de l'item actuel
+ */
+function toggleCurrentFavorite() {
+    if (!state.activeItem) return;
+    
+    const isFav = Favorites.toggleFavorite(state.activeItem);
+    console.log('[Main] Toggled favorite:', state.activeItem.arkId, isFav);
+    
+    updateToggleFavoriteButton();
+    updateFavoritesCounter();
+}
+
+/**
+ * Met à jour l'apparence du bouton favori selon l'état
+ */
+function updateToggleFavoriteButton() {
+    const btn = document.getElementById('toggleFavoriteBtn');
+    if (!btn || !state.activeItem) return;
+    
+    const isFav = Favorites.isFavorite(state.activeItem.arkId);
+    const icon = btn.querySelector('i');
+    
+    if (icon) {
+        icon.className = isFav ? 'fas fa-star' : 'far fa-star';
+    }
+    
+    btn.setAttribute('title', isFav ? 'Retirer des favoris' : 'Ajouter aux favoris');
+    btn.classList.toggle('is-favorite', isFav);
+}
+
+/**
+ * Ouvre le modal pour un favori depuis la liste des favoris
+ */
+function openFavoriteInModal(arkId) {
+    _returnToFavoritesOnClose = true;
+    // Fermer le modal favoris
+    closeFavoritesModal();
+    
+    // Chercher l'item dans les résultats actuels
+    const itemIndex = state.items.findIndex(item => item.arkId === arkId);
+    
+    if (itemIndex >= 0) {
+        // L'item est déjà dans les résultats, l'ouvrir directement
+        openImageModal(itemIndex);
+    } else {
+        // L'item n'est pas dans les résultats actuels, effectuer une recherche
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.value = arkId;
+        }
+        
+        // Lancer la recherche
+        initNewSearch().then(() => {
+            // Une fois la recherche terminée, ouvrir le premier résultat
+            if (state.items.length > 0) {
+                openImageModal(0);
+            }
+        });
+    }
 }
 
 /**
@@ -860,6 +1676,7 @@ function resetSearch() {
     state.currentIndex = 0;
     state.currentPage = 1;
     state.activeItem = null;
+    _isLoadingMore = false;
     
     // Vider les résultats
     UI.clearResults();
@@ -890,8 +1707,10 @@ function resetSearch() {
     
     const resultsInfo = document.getElementById('resultsInfo');
     if (resultsInfo) {
-        resultsInfo.textContent = '0 résultats';
+        resultsInfo.textContent = t('results.zero');
     }
+
+    updateLoadMoreControls();
     
     console.log('[Main] Search reset');
 }
@@ -900,3 +1719,33 @@ function resetSearch() {
 window.openImageModal = openImageModal;
 window.handleClickOutside = handleClickOutside;
 window.resetSearch = resetSearch;
+window.removeFavoriteFromList = removeFavoriteFromList;
+window.openFavoriteInModal = openFavoriteInModal;
+window.closeFavoritesModal = closeFavoritesModal;
+
+// Fonctions pour les favoris depuis la grille
+window.isFavorite = (arkId) => Favorites.isFavorite(arkId);
+window.toggleFavoriteFromGrid = (arkId, buttonElement) => {
+    const item = state.items.find(i => i.arkId === arkId);
+    if (!item) return;
+    
+    const isFav = Favorites.toggleFavorite(item);
+    
+    // Mettre à jour l'apparence du bouton
+    if (buttonElement) {
+        const icon = buttonElement.querySelector('i');
+        if (icon) {
+            icon.className = isFav ? 'fas fa-star' : 'far fa-star';
+        }
+        buttonElement.setAttribute('title', isFav ? 'Retirer des favoris' : 'Ajouter aux favoris');
+        buttonElement.classList.toggle('is-favorite', isFav);
+    }
+    
+    // Mettre à jour le compteur
+    updateFavoritesCounter();
+};
+window.runRandomSearch = runRandomSearch;
+window.openFavoritesModal = openFavoritesModal;
+window.closeFavoritesModal = closeFavoritesModal;
+window.removeFavoriteFromList = removeFavoriteFromList;
+window.toggleCurrentFavorite = toggleCurrentFavorite;

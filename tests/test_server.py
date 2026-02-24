@@ -59,7 +59,7 @@ def test_server_root_and_proxy(tmp_path):
         root_url = 'http://127.0.0.1:8000/'
         r = wait_for_url(root_url, timeout=6.0)
         assert r.status_code == 200
-        assert 'Gallica Cosmos IIIF' in r.text
+        assert '<title>Les Fonds Perdus</title>' in r.text
 
         # Now test the proxy endpoint by requesting the upstream server via the proxy
         upstream_url = f'http://127.0.0.1:{upstream_port}/some-path'

@@ -25,6 +25,13 @@ python server.py
 
 Le serveur sert les fichiers statiques (index.html, js, css) et propose un proxy CORS via l'endpoint `/proxy/<encoded-url>`.
 
+## Langues de l'interface
+
+- Un sélecteur de langue est disponible dans l'en-tête (`FR`, `EN`, `ES`).
+- La traduction concerne uniquement l'interface utilisateur (boutons, labels, messages).
+- Les résultats Gallica (titres, métadonnées issues des APIs) ne sont pas traduits.
+- Le choix est mémorisé côté navigateur via `localStorage`.
+
 ## Déploiement Vercel
 
 - `vercel.json` configure un rewrite `/proxy/:path* -> /api/proxy` pour continuer à utiliser la fonction serverless en production.

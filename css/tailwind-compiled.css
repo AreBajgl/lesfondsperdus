@@ -708,7 +708,6 @@ body {
     transition: opacity 300ms ease, transform 300ms ease;
     opacity: 0;
     transform: scale(1.02);
-    will-change: opacity, transform;
     display: block;
 }
 
@@ -761,7 +760,6 @@ body {
     transform: scale(1.06);
     transition: opacity 280ms ease, filter 300ms ease, transform 300ms ease;
     opacity: 1;
-    will-change: opacity, filter, transform;
 }
 
 .masonry-lqip.hidden {

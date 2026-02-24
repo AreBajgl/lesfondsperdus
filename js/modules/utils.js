@@ -54,72 +54,139 @@ export function extractIIIFValue(field) {
  */
 export async function fetchWithFallback(url) {
     const encodedUrl = encodeURIComponent(url);
+    const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
+
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    async function fetchAndParse(requestUrl, label, maxRetries = 0) {
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                const response = await fetch(requestUrl, { mode: 'cors' });
+
+                if (response.ok) {
+                    console.debug(`[fetch] Using ${label}`);
+                    return await parseResponse(response);
+                }
+
+                if (response.status === 404) {
+                    return null;
+                }
+
+                if (RETRYABLE_STATUS.has(response.status) && attempt < maxRetries) {
+                    const delayMs = 300 * (attempt + 1);
+                    await sleep(delayMs);
+                    continue;
+                }
+
+                const httpError = new Error(`${label} returned HTTP ${response.status}`);
+                httpError.status = response.status;
+                throw httpError;
+            } catch (e) {
+                if (attempt < maxRetries) {
+                    const delayMs = 300 * (attempt + 1);
+                    await sleep(delayMs);
+                    continue;
+                }
+                throw e;
+            }
+        }
+
+        return null;
+    }
+
+    function shouldTryVercelProxy() {
+        if (typeof window === 'undefined' || !window.location) return true;
+        const host = String(window.location.hostname || '').toLowerCase();
+        return host.endsWith('vercel.app') || host.endsWith('now.sh');
+    }
+
+    function shouldUsePublicCorsProxies() {
+        try {
+            if (typeof window === 'undefined' || !window.location) return false;
+            const params = new URLSearchParams(window.location.search || '');
+            return params.get('publicProxy') === '1';
+        } catch {
+            return false;
+        }
+    }
     
+    const isGallicaIiifManifest = /https:\/\/gallica\.bnf\.fr\/iiif\/.*\/manifest\.json/i.test(url);
+    let localProxyStatus = null;
+
     // Strategy 1: Try local proxy first (development mode with Python server)
     try {
         const localProxyUrl = `/proxy/${encodedUrl}`;
-        const response = await fetch(localProxyUrl, { mode: 'cors' });
-        if (response.ok && response.status !== 404) {
-            console.debug('[fetch] Using local proxy');
-            return await parseResponse(response);
-        }
+        const localResult = await fetchAndParse(localProxyUrl, 'local proxy', 0);
+        if (localResult !== null) return localResult;
     } catch (e) {
-        console.debug('[fetch] Local proxy unavailable');
+        localProxyStatus = e && typeof e.status === 'number' ? e.status : null;
+        console.debug('[fetch] Local proxy unavailable:', e.message);
     }
 
     // Strategy 2: Try Vercel API proxy (production mode)
-    try {
-        const vercelProxyUrl = `/api/proxy?url=${encodedUrl}`;
-        const response = await fetch(vercelProxyUrl, { mode: 'cors' });
-        if (response.ok) {
-            console.debug('[fetch] Using Vercel API proxy');
-            return await parseResponse(response);
+    if (shouldTryVercelProxy()) {
+        try {
+            const vercelProxyUrl = `/api/proxy?url=${encodedUrl}`;
+            const vercelResult = await fetchAndParse(vercelProxyUrl, 'Vercel API proxy', 1);
+            if (vercelResult !== null) {
+                return vercelResult;
+            }
+        } catch (e) {
+            console.debug('[fetch] Vercel API proxy unavailable:', e.message);
         }
-    } catch (e) {
-        console.debug('[fetch] Vercel API proxy unavailable:', e.message);
     }
 
     // Strategy 3: Try direct fetch (may work if API supports CORS)
+    if (isGallicaIiifManifest && localProxyStatus === 429) {
+        const error = new Error(`Failed to fetch ${url}: local proxy returned HTTP 429`);
+        console.error('[fetch]', error.message);
+        throw error;
+    }
+
     try {
         const response = await fetch(url, { mode: 'cors' });
         if (response.ok) {
             console.debug('[fetch] Direct fetch succeeded (CORS allowed)');
             return await parseResponse(response);
         }
+        if (RETRYABLE_STATUS.has(response.status)) {
+            throw new Error(`Direct fetch returned HTTP ${response.status}`);
+        }
     } catch (e) {
         console.debug('[fetch] Direct fetch blocked by CORS');
     }
 
     // Strategy 4: Try public CORS proxy services as last resort
-    const corsProxies = [
-        `https://cors-anywhere.herokuapp.com/${url}`,
-        `https://api.allorigins.win/get?url=${encodedUrl}`,
-    ];
+    if (shouldUsePublicCorsProxies()) {
+        const corsProxies = [
+            `https://cors-anywhere.herokuapp.com/${url}`,
+            `https://api.allorigins.win/get?url=${encodedUrl}`,
+        ];
 
-    for (const corsProxyUrl of corsProxies) {
-        try {
-            console.debug(`[fetch] Attempting public CORS proxy: ${corsProxyUrl.split('/')[2]}`);
-            const response = await fetch(corsProxyUrl, { mode: 'cors' });
-            if (response.ok) {
-                console.debug('[fetch] Using public CORS proxy');
-                
-                // allorigins.win wraps response in { contents: "..." }
-                if (corsProxyUrl.includes('allorigins')) {
-                    const data = await response.json();
-                    if (data.contents) {
-                        try {
-                            return JSON.parse(data.contents);
-                        } catch {
-                            return data.contents;
+        for (const corsProxyUrl of corsProxies) {
+            try {
+                console.debug(`[fetch] Attempting public CORS proxy: ${corsProxyUrl.split('/')[2]}`);
+                const response = await fetch(corsProxyUrl, { mode: 'cors' });
+                if (response.ok) {
+                    console.debug('[fetch] Using public CORS proxy');
+
+                    if (corsProxyUrl.includes('allorigins')) {
+                        const data = await response.json();
+                        if (data.contents) {
+                            try {
+                                return JSON.parse(data.contents);
+                            } catch {
+                                return data.contents;
+                            }
                         }
                     }
+
+                    return await parseResponse(response);
                 }
-                
-                return await parseResponse(response);
+            } catch (e) {
+                console.debug(`[fetch] CORS proxy failed: ${e.message}`);
+                continue;
             }
-        } catch (e) {
-            console.debug(`[fetch] CORS proxy failed: ${e.message}`);
-            continue;
         }
     }
 
