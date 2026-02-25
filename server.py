@@ -8,8 +8,8 @@ import time
 import threading
 
 PORT = 8000
-MANIFEST_CACHE_TTL_SECONDS = 15 * 60
-MANIFEST_STALE_WINDOW_SECONDS = 6 * 60 * 60
+MANIFEST_CACHE_TTL_SECONDS = 60 * 60
+MANIFEST_STALE_WINDOW_SECONDS = 24 * 60 * 60
 
 _manifest_cache = {}
 _manifest_cache_lock = threading.Lock()
@@ -31,6 +31,23 @@ def _normalize_manifest_cache_key(url: str) -> str:
     Cela permet au ?nocache de contourner le cache intentionnellement.
     """
     return url.split('?')[0]
+
+
+def _normalize_target_url_for_request(url: str) -> str:
+    """
+    Normalise une URL potentiellement Unicode en URL ASCII-safe pour urllib.
+    - Encode les caractères non ASCII dans path/query/fragment
+    - Conserve les parties déjà encodées (%xx)
+    """
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in ('http', 'https'):
+        raise ValueError("URL cible invalide (doit commencer par http:// ou https://)")
+
+    safe_path = urllib.parse.quote(parsed.path or '', safe='/%:@~!$&\'()*+,;=-._%')
+    safe_query = urllib.parse.quote(parsed.query or '', safe='=&%:+,;@()\"-._~!$\'*/')
+    safe_fragment = urllib.parse.quote(parsed.fragment or '', safe='=&%:+,;@()\"-._~!$\'*/')
+
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, safe_path, safe_query, safe_fragment))
 
 
 def _get_cached_manifest(url: str, allow_stale: bool = False):
@@ -128,6 +145,8 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 if not target_url.startswith(('http://', 'https://')):
                     raise ValueError("URL cible invalide (doit commencer par http:// ou https://)")
 
+                normalized_target_url = _normalize_target_url_for_request(target_url)
+
                 is_manifest = _is_manifest_url(target_url)
                 has_nocache = '?nocache=' in target_url or '&nocache=' in target_url
 
@@ -145,7 +164,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 # Création de la requête avec un User-Agent pour éviter les blocages (403/404)
                 # Certains serveurs (comme Gallica) peuvent bloquer les requêtes sans User-Agent valide.
                 req = urllib.request.Request(
-                    target_url, 
+                    normalized_target_url,
                     data=None, 
                     headers={
                         'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'

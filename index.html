@@ -18,7 +18,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Oswald:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Tailwind CSS + custom styles (fully compiled) -->
     <link href="css/tailwind-compiled.css?v=10" rel="stylesheet">
-    <link href="css/style.css?v=46" rel="stylesheet">
+    <link href="css/style.css?v=56" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
 
     <!-- Open Graph / Twitter -->
@@ -64,8 +64,8 @@
                 Au hasard
             </button>
 
-            <button id="favoritesBtn" class="header-action-btn" title="Mes favoris" aria-label="Mes favoris" data-i18n="actions.favorites" data-i18n-title="actions.favorites" data-i18n-aria-label="actions.favorites">
-                Favoris
+            <button id="favoritesBtn" class="header-action-btn" title="Mes favoris" aria-label="Mes favoris" data-i18n-title="actions.favorites" data-i18n-aria-label="actions.favorites">
+                <span data-i18n="actions.favorites">Favoris</span>
                 <span id="favoritesCounter" class="favorites-counter hidden">0</span>
             </button>
         </div>
@@ -130,7 +130,7 @@
                         </div>
                     </div>
 
-                    <p class="welcome-note"><strong data-i18n="about.title">À propos du projet</strong><br><span data-i18n="about.body">Les Fonds Perdus s’appuie sur les API de la BnF (Bibliothèque nationale de France) pour interroger et afficher les ressources numérisées de Gallica.</span><br><span data-i18n="about.creator">Création</span> : <a href="https://halkin.fr" target="_blank" rel="noopener noreferrer">halkin.fr</a></p>
+                    <p class="welcome-note"><strong data-i18n="about.title">À propos du projet</strong><br><span data-i18n="about.body">Les Fonds Perdus s’appuie sur les API de la BnF (Bibliothèque nationale de France) pour interroger et afficher les ressources numérisées de Gallica.</span><br><span data-i18n="about.creator">Création</span> : <a href="https://halkin.fr" target="_blank" rel="noopener noreferrer">halkin.fr</a><br><span data-i18n-html="about.github">Code source et suivi sur <a href="https://github.com/nanodegauss/lesfondsperdus" target="_blank" rel="noopener noreferrer">GitHub</a>.</span></p>
                 </div>
                 <div id="resultsGrid">
                     <!-- Les éléments seront injectés ici par JS (UI.displayImageGrid) -->
@@ -168,39 +168,34 @@
             
             <!-- HEADER avec navigation et actions -->
             <div class="modal-header">
-                <div class="modal-header-left">
-                    <button id="closeModalBtn" class="modal-btn modal-btn-close" aria-label="Fermer" data-i18n-aria-label="modal.close">
-                        <i class="fas fa-times"></i>
+                <div class="modal-header-actions modal-header-actions-left">
+                    <button id="toggleFavoriteBtn" class="modal-btn" title="Sauvegarder" aria-label="Sauvegarder">
+                        <span class="modal-favorite-label" data-i18n="actions.save">Sauvegarder</span>
                     </button>
-                    <div class="modal-position-indicator">
-                        <span id="modalCounter" class="text-sm font-medium">1 / 1</span>
-                    </div>
+                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir sur Gallica" data-i18n-title="modal.viewOnGallica">
+                        <span class="modal-btn-text" data-i18n="modal.gallica">Gallica</span>
+                    </a>
+                    <button id="modalCopyBtn" class="modal-btn" title="Copier l'ARK" data-i18n-title="modal.copyArk">
+                        <span class="modal-btn-text" data-i18n="modal.ark">ARK</span>
+                    </button>
+                    <a id="modalHDLink" href="#" target="_blank" class="modal-btn" title="Télécharger en HD" data-i18n-title="modal.downloadHd">
+                        <span class="modal-btn-text" data-i18n="modal.download">Télécharger</span>
+                    </a>
                 </div>
 
-                <div class="modal-header-actions">
-                    <button id="toggleFavoriteBtn" class="modal-btn" title="Ajouter aux favoris" aria-label="Ajouter aux favoris">
-                        <i class="far fa-star"></i>
-                    </button>
-                    <div class="modal-divider"></div>
+                <div class="modal-header-actions modal-header-actions-right">
                     <button id="prevResultBtn" class="modal-btn" aria-label="Résultat précédent" title="Résultat précédent (←)" data-i18n-aria-label="modal.prevResult" data-i18n-title="modal.prevResultTitle">
                         <i class="fas fa-chevron-left"></i>
                     </button>
                     <button id="nextResultBtn" class="modal-btn" aria-label="Résultat suivant" title="Résultat suivant (→)" data-i18n-aria-label="modal.nextResult" data-i18n-title="modal.nextResultTitle">
                         <i class="fas fa-chevron-right"></i>
                     </button>
-                    <div class="modal-divider"></div>
-                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir sur Gallica" data-i18n-title="modal.viewOnGallica">
-                        <i class="fas fa-external-link-alt"></i>
-                        <span class="modal-btn-text">Gallica</span>
-                    </a>
-                    <button id="modalCopyBtn" class="modal-btn" title="Copier l'ARK" data-i18n-title="modal.copyArk">
-                        <i class="fas fa-copy"></i>
-                        <span class="modal-btn-text" data-i18n="modal.copy">Copier</span>
+                    <div class="modal-position-indicator modal-counter-btn">
+                        <span id="modalCounter" class="text-sm font-medium">1 / 1</span>
+                    </div>
+                    <button id="closeModalBtn" class="modal-btn" aria-label="Fermer" data-i18n-aria-label="modal.close">
+                        <i class="fas fa-times"></i>
                     </button>
-                    <a id="modalHDLink" href="#" target="_blank" class="modal-btn" title="Télécharger en HD" data-i18n-title="modal.downloadHd">
-                        <i class="fas fa-download"></i>
-                        <span class="modal-btn-text" data-i18n="modal.hd">HD</span>
-                    </a>
                 </div>
             </div>
 
@@ -254,7 +249,7 @@
                             </div>
                             
                             <div class="modal-meta-item">
-                                <div class="modal-meta-label">Sujet</div>
+                                <div class="modal-meta-label" data-i18n="meta.subject">Sujet</div>
                                 <div id="modalSubject" class="modal-meta-value">—</div>
                             </div>
                             
@@ -288,10 +283,9 @@
         <div class="favorites-modal-container">
             <div class="favorites-modal-header">
                 <h2 class="favorites-modal-title">
-                    <i class="fas fa-star"></i>
-                    Mes favoris
+                    <span data-i18n="favorites.savedTitle">Images sauvegardées</span>
                 </h2>
-                <button id="closeFavoritesBtn" class="modal-btn" aria-label="Fermer">
+                <button id="closeFavoritesBtn" class="modal-btn" aria-label="Fermer" title="Fermer" data-i18n-aria-label="modal.close" data-i18n-title="modal.close">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -303,8 +297,10 @@
         </div>
     </div>
 
+    <div id="notificationStack" class="notification-stack" aria-live="polite" aria-atomic="false"></div>
+
     <!-- Script Principal -->
-    <script type="module" src="js/main.js?v=42"></script>
+    <script type="module" src="js/main.js?v=51"></script>
     <script>
         (function () {
             const host = window.location.hostname;

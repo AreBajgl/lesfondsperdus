@@ -14,7 +14,16 @@ export function getAllFavorites() {
         if (!data) return [];
         
         const parsed = JSON.parse(data);
-        return Array.isArray(parsed) ? parsed : [];
+        if (Array.isArray(parsed)) return parsed;
+
+        // Compat rétro: anciennes versions pouvaient stocker sous forme d'objet
+        // { favorites: [...] } ou { items: [...] }
+        if (parsed && typeof parsed === 'object') {
+            if (Array.isArray(parsed.favorites)) return parsed.favorites;
+            if (Array.isArray(parsed.items)) return parsed.items;
+        }
+
+        return [];
     } catch (err) {
         console.error('[Favorites] Error loading favorites:', err);
         return [];

@@ -1,6 +1,8 @@
 import { startLoadingMessages, stopLoadingMessages } from './loadingMessages.js';
 import { t } from './i18n.js';
 
+const MULTIPAGE_BADGE_ICON = '<svg class="page-multipage-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="4" width="13" height="14" fill="none" stroke="currentColor" stroke-width="1.8"></rect><rect x="2" y="7" width="13" height="14" fill="none" stroke="currentColor" stroke-width="1.8"></rect></svg>';
+
 /**
  * Vide la grille de résultats et réinitialise ses classes.
  */
@@ -52,7 +54,7 @@ export function updateCardPageCount(index, pageCount) {
     // Check for existing badge
     let badge = card.querySelector('.page-count-badge');
     if (pageCount && pageCount > 1) {
-        const html = `<div class="page-count-badge"><i class="fas fa-images"></i> ${pageCount}</div>`;
+        const html = `<div class="page-count-badge" title="Document en plusieurs pages" aria-label="Document en plusieurs pages">${MULTIPAGE_BADGE_ICON}</div>`;
         if (badge) {
             badge.outerHTML = html;
         } else {
@@ -120,12 +122,14 @@ function updateFavoriteButtonState(btn, arkId) {
     // Vérifier si c'est un favori (on utilisera la fonction globale)
     const isFav = window.isFavorite ? window.isFavorite(arkId) : false;
     
-    const icon = btn.querySelector('i');
-    if (icon) {
-        icon.className = isFav ? 'fas fa-star' : 'far fa-star';
+    const saveLabel = isFav ? t('actions.removeShort') : t('actions.save');
+    const labelEl = btn.querySelector('.masonry-save-label');
+    if (labelEl) {
+        labelEl.textContent = saveLabel;
     }
-    
-    btn.setAttribute('title', isFav ? 'Retirer des favoris' : 'Ajouter aux favoris');
+
+    btn.setAttribute('title', saveLabel);
+    btn.setAttribute('aria-label', saveLabel);
     btn.classList.toggle('is-favorite', isFav);
 }
 
@@ -161,6 +165,54 @@ export function showError(msg) {
     }
 }
 
+let _notificationCounter = 0;
+
+export function showNotification(message, type = 'info', options = {}) {
+    if (!message) return;
+
+    const durationMs = Number(options.durationMs) > 0 ? Number(options.durationMs) : 4500;
+    const stack = document.getElementById('notificationStack');
+    if (!stack) return;
+
+    _notificationCounter += 1;
+    const id = `notif-${Date.now()}-${_notificationCounter}`;
+
+    const toast = document.createElement('div');
+    toast.className = `app-notification app-notification-${type}`;
+    toast.id = id;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+
+    const text = document.createElement('div');
+    text.className = 'app-notification-text';
+    text.textContent = message;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'app-notification-close';
+    closeBtn.setAttribute('aria-label', t('notifications.dismiss'));
+    closeBtn.textContent = '×';
+
+    const removeToast = () => {
+        if (!toast.parentNode) return;
+        toast.classList.add('is-leaving');
+        setTimeout(() => {
+            if (toast.parentNode) toast.remove();
+        }, 220);
+    };
+
+    closeBtn.addEventListener('click', removeToast);
+    toast.appendChild(text);
+    toast.appendChild(closeBtn);
+    stack.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.classList.add('is-visible');
+    });
+
+    setTimeout(removeToast, durationMs);
+}
+
 /**
  * Affiche une grille d'images (cartes) dans le conteneur de résultats.
  * Utilise un layout masonry (type Pinterest) avec des hauteurs variables basées sur les dimensions réelles des images.
@@ -191,8 +243,9 @@ export function displayImageGrid(items, startIndex = 0) {
         card.className = 'masonry-item';
 
         // Badge pour le nombre de pages (si > 1)
-        const pageCountBadge = item.pageCount && item.pageCount > 1
-            ? `<div class="page-count-badge"><i class="fas fa-images"></i> ${item.pageCount}</div>`
+        const hasMultipageHint = !!item.isLikelyMultipage || !!(item.pageCount && item.pageCount > 1);
+        const pageCountBadge = hasMultipageHint
+            ? `<div class="page-count-badge" title="Document en plusieurs pages" aria-label="Document en plusieurs pages">${MULTIPAGE_BADGE_ICON}</div>`
             : '';
 
         // Injection du HTML de la carte
@@ -204,8 +257,8 @@ export function displayImageGrid(items, startIndex = 0) {
         card.innerHTML = `
             <div class="masonry-img-wrapper ${(!w || !h) ? 'fallback' : ''}">
                 ${pageCountBadge}
-                <button class="masonry-favorite-btn" data-ark-id="${item.arkId}" data-index="${globalIndex}" title="Ajouter aux favoris" aria-label="Ajouter aux favoris">
-                    <i class="far fa-star"></i>
+                <button class="masonry-favorite-btn" data-ark-id="${item.arkId}" data-index="${globalIndex}" title="${t('actions.save')}" aria-label="${t('actions.save')}">
+                    <span class="masonry-save-label">${t('actions.save')}</span>
                 </button>
                 ${item.lqipUrl ? `<img src="${item.lqipUrl}" alt="${item.title}" class="masonry-lqip" aria-hidden="true" />` : ''}
                 <img src="${item.thumbnailUrl}" alt="${item.title}" 

@@ -55,14 +55,14 @@ const RANDOM_QUERIES = [
 ];
 
 let _isLoadingMore = false;
-const ENABLE_BACKGROUND_MANIFEST_PREFETCH = true;
+const ENABLE_BACKGROUND_MANIFEST_PREFETCH = false;
 const USE_MANUAL_LOAD_MORE = true;
 const INITIAL_RECORDS = 20;
 const ENABLE_LQIP = false;
 const MODAL_MANIFEST_TIMEOUT_MS = 7000;
-const MODAL_RATE_LIMIT_RETRY_MS = 60000;
+const MODAL_RATE_LIMIT_RETRY_MS = 180000;
 const LOAD_MORE_MAX_SCAN_PAGES = 4;
-const PAGECOUNT_PREFETCH_PER_BATCH = 8;
+const PAGECOUNT_PREFETCH_PER_BATCH = 0;
 const MANUAL_RELOAD_TIMEOUT_MS = 15000;
 const _modalRetryTimers = new Map();
 let _returnToFavoritesOnClose = false;
@@ -73,6 +73,19 @@ function loadingLabel() {
 
 function unavailableLabel() {
     return t('common.unavailableTemporary');
+}
+
+function isRateLimitError(error) {
+    const message = String(error?.message || '').toLowerCase();
+    return message.includes('429') || message.includes('rate limit') || message.includes('too many requests');
+}
+
+function notifyRateLimit(error) {
+    const fallbackCooldownMs = 2 * 60 * 1000;
+    const cooldownMs = Math.max(ManifestLoader.getGlobalRateLimitRemainingMs(), fallbackCooldownMs);
+    const seconds = Math.max(1, Math.ceil(cooldownMs / 1000));
+    UI.showNotification(t('notifications.rateLimit', { seconds }), 'warning');
+    console.warn('[Main] Rate limit notification:', error?.message || error);
 }
 
 function refreshLocalizedUI() {
@@ -130,7 +143,8 @@ function setRandomHeroBackdrop() {
     hero.style.backgroundImage = `url('${url}')`;
 }
 
-function createLightweightItem(ark) {
+function createLightweightItem(ark, options = {}) {
+    const isLikelyMultipage = !!options.isLikelyMultipage;
     const normalizedArk = String(ark || '').replace(/^ark:\/\/12148\//, '');
     const thumbnailUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/400,/0/native.jpg`;
     const lqipUrl = ENABLE_LQIP ? `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/40,/0/native.jpg` : '';
@@ -145,6 +159,7 @@ function createLightweightItem(ark) {
         source: 'Bibliothèque nationale de France',
         cote: '',
         pageCount: null,
+        isLikelyMultipage,
         thumbnailUrl,
         lqipUrl,
         gallicaPageUrl: `https://gallica.bnf.fr/${normalizedArk}`,
@@ -219,7 +234,7 @@ async function initNewSearch() {
         // 1. Fetch SRU (XML) - lot initial réduit pour limiter la charge réseau
         console.log("[Main] Fetching SRU...");
         const xmlText = await fetchSRU(query, 1, INITIAL_RECORDS);
-        const { arkIds, totalRecords, recordCount } = parseSRUResponse(xmlText);
+        const { arkIds, totalRecords, recordCount, multiPageArkIds } = parseSRUResponse(xmlText);
         console.log(`[Main] Parsed ${arkIds.length} ARKs.`);
 
         if (!arkIds || arkIds.length === 0) {
@@ -233,13 +248,15 @@ async function initNewSearch() {
         // Save total results into state and update nextRecord for pagination
         state.totalResults = totalRecords || null;
 
-        const lightweightItems = arkIds.map(createLightweightItem);
+        const multiPageSet = new Set(multiPageArkIds || []);
+        const lightweightItems = arkIds.map((ark) => createLightweightItem(ark, {
+            isLikelyMultipage: multiPageSet.has(ark)
+        }));
 
         // Save and render quickly — much faster because we avoid many network calls.
         const startIndex = state.items.length;
         state.items.push(...lightweightItems);
         UI.displayImageGrid(lightweightItems, startIndex);
-        prefetchPageCountsForBatch(startIndex, lightweightItems.length);
 
         // Update counters (loaded / total)
         UI.updateResultsCount(state.totalResults, state.items.length);
@@ -261,6 +278,11 @@ async function initNewSearch() {
 
     } catch (error) {
         console.error("[Main] Search failed:", error);
+        if (isRateLimitError(error)) {
+            notifyRateLimit(error);
+        } else {
+            UI.showNotification(t('notifications.searchFailed'), 'error');
+        }
         UI.showError(t('errors.searchFailed'));
     } finally {
         UI.showLoader(false);
@@ -331,7 +353,7 @@ async function loadMoreResults() {
         while (state.hasMore && scannedPages < LOAD_MORE_MAX_SCAN_PAGES && totalAppended === 0) {
             const currentStart = state.nextRecord;
             const xmlText = await fetchSRU(state.query, currentStart, RECORDS_PER_PAGE);
-            const { arkIds, totalRecords, recordCount } = parseSRUResponse(xmlText);
+            const { arkIds, totalRecords, recordCount, multiPageArkIds } = parseSRUResponse(xmlText);
 
             state.totalResults = totalRecords || state.totalResults;
 
@@ -344,11 +366,13 @@ async function loadMoreResults() {
             state.nextRecord = currentStart + consumed;
 
             if (arkIds && arkIds.length > 0) {
-                const lightweightItems = arkIds.map(createLightweightItem);
+                const multiPageSet = new Set(multiPageArkIds || []);
+                const lightweightItems = arkIds.map((ark) => createLightweightItem(ark, {
+                    isLikelyMultipage: multiPageSet.has(ark)
+                }));
                 const startIndex = state.items.length;
                 state.items.push(...lightweightItems);
                 UI.displayImageGrid(lightweightItems, startIndex);
-                prefetchPageCountsForBatch(startIndex, lightweightItems.length);
                 totalAppended += lightweightItems.length;
             }
 
@@ -366,6 +390,11 @@ async function loadMoreResults() {
         updateLoadMoreControls();
     } catch (e) {
         console.warn('loadMoreResults failed', e);
+        if (isRateLimitError(e)) {
+            notifyRateLimit(e);
+        } else {
+            UI.showNotification(t('notifications.loadMoreFailed'), 'error');
+        }
     } finally {
         _isLoadingMore = false;
         UI.showLoader(false);
@@ -429,8 +458,8 @@ function updateLoadMoreControls() {
 // Prefetch queue management (uses ManifestLoader internally)
 const _prefetchQueue = [];
 const PREFETCH_MAX_CONCURRENCY = 1;
-const PREFETCH_DRAIN_DELAY_MS = 800;
-const PREFETCH_RATE_LIMIT_PAUSE_MS = 30000; // Pause prefetch for 30s if rate limited
+const PREFETCH_DRAIN_DELAY_MS = 1200;
+const PREFETCH_RATE_LIMIT_PAUSE_MS = 120000; // Pause prefetch for 2 minutes if rate limited
 let _activePrefetchCount = 0;
 let _backgroundPrefetchPaused = false;
 let _prefetchAutopaused = false;
@@ -497,7 +526,7 @@ function setupPrefetchObserver(startIndex, count) {
     const grid = document.getElementById('resultsGrid');
     if (!grid) return;
 
-    const rootMargin = '400px 0px 400px 0px';
+    const rootMargin = '120px 0px 120px 0px';
     const observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
@@ -804,6 +833,11 @@ async function reloadCurrentManifest() {
     } catch (error) {
         console.warn(`[Main] Failed to reload manifest: ${error.message}`);
         const failureCount = ManifestLoader.getFailureCount(item.arkId);
+        if (isRateLimitError(error)) {
+            notifyRateLimit(error);
+        } else {
+            UI.showNotification(t('notifications.reloadFailed'), 'error');
+        }
         if (reloadBtn) {
             reloadBtn.textContent = t('meta.reloadRetry');
         }
@@ -863,9 +897,12 @@ function loadManifestForModal(itemIndex, arkId, isRetry = false) {
     }).catch((error) => {
         console.warn(`[Main] Failed to load manifest for modal: ${error.message}`);
         if (error.message && error.message.includes('429')) {
+            notifyRateLimit(error);
+            UI.showNotification(t('notifications.modalRetryScheduled'), 'info');
             scheduleModalRetry(arkId, itemIndex);
             return;
         }
+        UI.showNotification(t('notifications.modalLoadFailed'), 'error');
         markManifestLoadFailed(itemIndex);
     });
 }
@@ -1157,10 +1194,11 @@ function copyCurrentArk() {
             // Feedback visuel
             const btn = document.getElementById('modalCopyBtn');
             if (btn) {
-                const originalHTML = btn.innerHTML;
-                btn.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i> <span class="hidden sm:inline">${t('actions.copied')}</span>`;
+                const label = btn.querySelector('.modal-btn-text');
+                const originalText = label ? label.textContent : '';
+                if (label) label.textContent = t('actions.copied');
                 setTimeout(() => {
-                    btn.innerHTML = originalHTML;
+                    if (label) label.textContent = originalText || t('modal.ark');
                 }, 2000);
             }
         }).catch(err => {
@@ -1180,10 +1218,11 @@ function copyCurrentArk() {
             document.execCommand('copy');
             const btn = document.getElementById('modalCopyBtn');
             if (btn) {
-                const originalHTML = btn.innerHTML;
-                btn.innerHTML = `<i class="fas fa-check" aria-hidden="true"></i> <span class="hidden sm:inline">${t('actions.copied')}</span>`;
+                const label = btn.querySelector('.modal-btn-text');
+                const originalText = label ? label.textContent : '';
+                if (label) label.textContent = t('actions.copied');
                 setTimeout(() => {
-                    btn.innerHTML = originalHTML;
+                    if (label) label.textContent = originalText || t('modal.ark');
                 }, 2000);
             }
         } catch (err) {
@@ -1413,7 +1452,7 @@ async function restoreStateFromURL() {
     
     try {
         const xmlText = await fetchSRU(urlState.search, 1, INITIAL_RECORDS);
-        const { arkIds, totalRecords, recordCount } = parseSRUResponse(xmlText);
+        const { arkIds, totalRecords, recordCount, multiPageArkIds } = parseSRUResponse(xmlText);
         
         if (!arkIds || arkIds.length === 0) {
             UI.showError(t('errors.noResults'));
@@ -1422,12 +1461,14 @@ async function restoreStateFromURL() {
         
         state.totalResults = totalRecords || null;
         
-        const lightweightItems = arkIds.map(createLightweightItem);
+        const multiPageSet = new Set(multiPageArkIds || []);
+        const lightweightItems = arkIds.map((ark) => createLightweightItem(ark, {
+            isLikelyMultipage: multiPageSet.has(ark)
+        }));
         
         const startIndex = state.items.length;
         state.items.push(...lightweightItems);
         UI.displayImageGrid(lightweightItems, startIndex);
-        prefetchPageCountsForBatch(startIndex, lightweightItems.length);
         UI.updateResultsCount(state.totalResults, state.items.length);
         
         const restoredConsumed = Number(recordCount) || arkIds.length || 0;
@@ -1440,7 +1481,6 @@ async function restoreStateFromURL() {
         
         setupLoadMoreObserver();
         updateLoadMoreControls();
-        // No manifest prefetch observer when using modal-only loading.
         
         // Ouvrir le résultat spécifié dans l'URL si valide
         if (urlState.resultIndex >= 0 && urlState.resultIndex < state.items.length) {
@@ -1468,6 +1508,11 @@ async function restoreStateFromURL() {
         
     } catch (error) {
         console.error("[Main] Restore from URL failed:", error);
+        if (isRateLimitError(error)) {
+            notifyRateLimit(error);
+        } else {
+            UI.showNotification(t('notifications.restoreFailed'), 'error');
+        }
         UI.showError(t('errors.restoreFailed'));
     } finally {
         UI.showLoader(false);
@@ -1537,29 +1582,32 @@ function renderFavoritesList() {
     const favorites = Favorites.getAllFavorites();
     
     if (favorites.length === 0) {
-        container.innerHTML = '<p class="favorites-empty-message">Aucun favori pour le moment. Cliquez sur l\'étoile lors de la consultation d\'un document pour l\'ajouter à vos favoris.</p>';
+        container.classList.add('is-empty');
+        container.innerHTML = `<p class="favorites-empty-message">${t('favorites.empty')}</p>`;
         updateFavoritesCounter();
         return;
     }
+
+    container.classList.remove('is-empty');
     
     container.innerHTML = favorites.map(item => `
         <div class="favorite-item" data-ark="${item.arkId}">
             <div class="favorite-thumbnail-wrap" onclick="openFavoriteInModal('${item.arkId}')" style="cursor: pointer;">
                 <img src="${item.thumbnailUrl}" alt="${item.title || item.arkId}" class="favorite-thumbnail">
-                <button class="favorite-remove-btn" onclick="event.stopPropagation(); removeFavoriteFromList('${item.arkId}')" title="Retirer des favoris">
+                <button class="favorite-remove-btn" onclick="event.stopPropagation(); removeFavoriteFromList('${item.arkId}')" title="${t('favorites.remove')}">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
             <div class="favorite-meta">
-                <h4 class="favorite-title">${item.title || 'Sans titre'}</h4>
+                <h4 class="favorite-title">${item.title || t('favorites.untitled')}</h4>
                 ${item.creator ? `<p class="favorite-creator">${item.creator}</p>` : ''}
                 ${item.date ? `<p class="favorite-date">${item.date}</p>` : ''}
             </div>
             <div class="favorite-actions">
-                <a href="https://gallica.bnf.fr/${item.arkId}" target="_blank" rel="noopener" class="favorite-link-btn" title="Voir sur Gallica">
+                <a href="https://gallica.bnf.fr/${item.arkId}" target="_blank" rel="noopener" class="favorite-link-btn" title="${t('favorites.viewOnGallica')}">
                     <i class="fas fa-external-link-alt"></i>
                 </a>
-                <a href="${item.thumbnailUrl.replace('/400,/', '/full/')}" target="_blank" rel="noopener" class="favorite-download-btn" title="Télécharger en HD">
+                <a href="${item.thumbnailUrl.replace('/400,/', '/full/')}" target="_blank" rel="noopener" class="favorite-download-btn" title="${t('favorites.downloadHd')}">
                     <i class="fas fa-download"></i>
                 </a>
             </div>
@@ -1615,13 +1663,15 @@ function updateToggleFavoriteButton() {
     if (!btn || !state.activeItem) return;
     
     const isFav = Favorites.isFavorite(state.activeItem.arkId);
-    const icon = btn.querySelector('i');
-    
-    if (icon) {
-        icon.className = isFav ? 'fas fa-star' : 'far fa-star';
+    const labelEl = btn.querySelector('.modal-favorite-label');
+
+    const label = isFav ? t('actions.removeShort') : t('actions.save');
+    if (labelEl) {
+        labelEl.textContent = label;
     }
     
-    btn.setAttribute('title', isFav ? 'Retirer des favoris' : 'Ajouter aux favoris');
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-label', label);
     btn.classList.toggle('is-favorite', isFav);
 }
 
@@ -1733,11 +1783,13 @@ window.toggleFavoriteFromGrid = (arkId, buttonElement) => {
     
     // Mettre à jour l'apparence du bouton
     if (buttonElement) {
-        const icon = buttonElement.querySelector('i');
-        if (icon) {
-            icon.className = isFav ? 'fas fa-star' : 'far fa-star';
+        const buttonLabel = isFav ? t('actions.removeShort') : t('actions.save');
+        buttonElement.setAttribute('title', buttonLabel);
+        buttonElement.setAttribute('aria-label', buttonLabel);
+        const labelEl = buttonElement.querySelector('.masonry-save-label');
+        if (labelEl) {
+            labelEl.textContent = buttonLabel;
         }
-        buttonElement.setAttribute('title', isFav ? 'Retirer des favoris' : 'Ajouter aux favoris');
         buttonElement.classList.toggle('is-favorite', isFav);
     }
     

@@ -14,10 +14,15 @@ npm install
 npm run dev
 ```
 
+Le script `dev` lance le serveur local Python (`server.py`) avec proxy CORS.
+
 ## Scripts utiles
 
 ```bash
 npm run build
+npm run build:css
+npm run watch:css
+npm run serve
 npm run test
 ```
 

@@ -8,8 +8,8 @@
  * GET /api/proxy?url=https%3A%2F%2Fgallica.bnf.fr%2FSRU%3Foperation%3DsearchRetrieve...
  */
 
-const MANIFEST_CACHE_TTL_MS = 15 * 60 * 1000;
-const MANIFEST_STALE_WINDOW_MS = 6 * 60 * 60 * 1000;
+const MANIFEST_CACHE_TTL_MS = 60 * 60 * 1000;
+const MANIFEST_STALE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const manifestCache = new Map();
 
 function isManifestUrl(url) {

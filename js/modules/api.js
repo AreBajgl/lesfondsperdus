@@ -77,6 +77,18 @@ function prioritizeTypes(values) {
     });
 }
 
+function toCqlSafeText(value) {
+    return String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/["“”]/g, ' ')
+        .replace(/[()\[\]{}]/g, ' ')
+        .replace(/[.,;:!?]/g, ' ')
+        .replace(/--+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 /**
  * Récupère et structure les données d'un document Gallica via son Manifest IIIF.
  * Cette fonction enrichit également les métadonnées via OAI-PMH pour obtenir un type de document précis.
@@ -89,6 +101,7 @@ function prioritizeTypes(values) {
  */
 export async function fetchManifestData(arkId, options = {}) {
     const forceRefresh = !!(options && options.forceRefresh);
+    const enrichMetadata = options && options.enrichMetadata !== false;
 
     // Vérifier le cache d'abord
     const cached = forceRefresh ? null : Cache.get(Cache.CACHE_TYPES.IIIF_MANIFEST, arkId);
@@ -174,7 +187,7 @@ export async function fetchManifestData(arkId, options = {}) {
 
     let orderedTypes = prioritizeTypes(rawTypeCandidates);
 
-    const metadataSource = (manifestData.metadata || []).find(m => m.label === "Metadata Source");
+    const metadataSource = enrichMetadata ? (manifestData.metadata || []).find(m => m.label === "Metadata Source") : null;
     if (metadataSource && metadataSource.value) {
         try {
             const oaiUrl = extractIIIFValue(metadataSource.value);
@@ -337,10 +350,10 @@ export async function fetchSRU(query, startRecord, maxRecords) {
     const safeDateValue = explicitDateValue.replace(/"/g, ' ');
     const safeBeforeValue = explicitBeforeValue.replace(/"/g, ' ');
     const safeAfterValue = explicitAfterValue.replace(/"/g, ' ');
-    const safeAuthorValue = explicitAuthorValue.replace(/"/g, ' ');
+    const safeAuthorValue = toCqlSafeText(explicitAuthorValue);
     const safeTitleValue = explicitTitleValue.replace(/"/g, ' ');
     const safeTypeValue = explicitTypeValue.replace(/"/g, ' ');
-    const safeSubjectValue = explicitSubjectValue.replace(/"/g, ' ');
+    const safeSubjectValue = toCqlSafeText(explicitSubjectValue);
     const safeDeweyValue = explicitDeweyValue.replace(/"/g, ' ');
 
     const normalizedTypeValue = safeTypeValue
@@ -588,6 +601,30 @@ export function parseSRUResponse(xmlText) {
         ? _lastSRUSearchContext.explicitTypeFilterTerms
         : [];
     const recordCount = records.length;
+    const multiPageArkIds = [];
+
+    function extractPageCountFromFormat(rawFormatValues) {
+        let maxPages = 0;
+        for (const raw of rawFormatValues) {
+            const value = String(raw || '').toLowerCase();
+            const patterns = [
+                /(\d{1,5})\s*p\./g,
+                /(\d{1,5})\s*pages?/g,
+                /(\d{1,5})\s*p\b/g
+            ];
+
+            for (const pattern of patterns) {
+                let match;
+                while ((match = pattern.exec(value)) !== null) {
+                    const pages = parseInt(match[1], 10);
+                    if (!Number.isNaN(pages)) {
+                        maxPages = Math.max(maxPages, pages);
+                    }
+                }
+            }
+        }
+        return maxPages;
+    }
 
     function extractYears(values) {
         const years = [];
@@ -722,6 +759,17 @@ export function parseSRUResponse(xmlText) {
 
         if (arkId) {
             arkIds.push(arkId);
+
+            const formatNodes = Array.from(recordData.getElementsByTagName('dc:format'));
+            const rawFormatValues = formatNodes
+                .map((node) => (node.textContent || '').trim())
+                .filter(Boolean);
+            const pageCountFromFormat = extractPageCountFromFormat(rawFormatValues);
+            const isLikelyMultipage = pageCountFromFormat > 1;
+
+            if (isLikelyMultipage) {
+                multiPageArkIds.push(arkId);
+            }
         }
     });
 
@@ -745,7 +793,7 @@ export function parseSRUResponse(xmlText) {
         });
     }
 
-    return { arkIds, totalRecords, recordCount };
+    return { arkIds, totalRecords, recordCount, multiPageArkIds };
 }
 
 /**

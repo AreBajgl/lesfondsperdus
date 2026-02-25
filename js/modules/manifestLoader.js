@@ -12,8 +12,8 @@ const CONFIG = {
     SHORT_TIMEOUT_MS: 5000, // Modal = 5s
     LONG_TIMEOUT_MS: 10000, // Manuel reload = 10s
     RETRY_DELAYS_MS: [200, 500, 1000], // Exponential: 200ms, 500ms, 1s
-    RATE_LIMIT_MIN_DELAY_MS: 5000, // Gallica 429: minimum 5s entre tentatives
-    // Pas de cooldown global - on retry individuellement par ARK avec backoff
+    RATE_LIMIT_MIN_DELAY_MS: 2 * 60 * 1000, // 429: cooldown global strict minimal de 2 min
+    RATE_LIMIT_MAX_DELAY_MS: 5 * 60 * 1000, // plafond de 5 min
 };
 
 // État global du loader
@@ -63,7 +63,11 @@ function recordFailure(arkId) {
 }
 
 function setGlobalRateLimit(delayMs) {
-    const until = Date.now() + delayMs;
+    const clampedDelay = Math.min(
+        CONFIG.RATE_LIMIT_MAX_DELAY_MS,
+        Math.max(CONFIG.RATE_LIMIT_MIN_DELAY_MS, delayMs || 0)
+    );
+    const until = Date.now() + clampedDelay;
     _globalRateLimitUntil = Math.max(_globalRateLimitUntil, until);
     _globalMinIntervalMs = Math.max(_globalMinIntervalMs, 2000);
 }
@@ -111,6 +115,7 @@ export async function loadManifest(arkId, options = {}) {
         timeout = CONFIG.SHORT_TIMEOUT_MS,
         maxRetries = 2,
         forceRefresh = false,
+        enrichMetadata = true,
         onProgress = null
     } = options;
 
@@ -164,7 +169,7 @@ export async function loadManifest(arkId, options = {}) {
 
                 // Fetch with timeout
                 const manifest = await Promise.race([
-                    fetchManifestData(arkId, { forceRefresh }),
+                    fetchManifestData(arkId, { forceRefresh, enrichMetadata }),
                     makeTimeoutPromise(timeout)
                 ]);
 
@@ -195,8 +200,11 @@ export async function loadManifest(arkId, options = {}) {
                     let retryDelay;
                     
                     if (isRateLimit) {
-                        // Rate limit: enforce global pause and longer retry
-                        retryDelay = CONFIG.RATE_LIMIT_MIN_DELAY_MS * (attempt + 1); // 5s, 10s, 15s...
+                        // Rate limit: enforce strict global cooldown window
+                        retryDelay = Math.min(
+                            CONFIG.RATE_LIMIT_MAX_DELAY_MS,
+                            CONFIG.RATE_LIMIT_MIN_DELAY_MS + (attempt * 60 * 1000)
+                        );
                         setGlobalRateLimit(retryDelay);
                         console.warn(`[ManifestLoader] Rate limit detected for ${arkId}. Waiting ${retryDelay}ms before retry ${attempt + 1}...`);
                     } else {
@@ -233,6 +241,10 @@ export function isRateLimited() {
     return Date.now() < _globalRateLimitUntil;
 }
 
+export function getGlobalRateLimitRemainingMs() {
+    return Math.max(0, _globalRateLimitUntil - Date.now());
+}
+
 /**
  * Load manifest for immediate modal opening (fast path)
  * More generous retry but same timeout
@@ -240,7 +252,7 @@ export function isRateLimited() {
 export async function loadManifestForModal(arkId, options = {}) {
     return loadManifest(arkId, {
         timeout: CONFIG.SHORT_TIMEOUT_MS,
-        maxRetries: 2,
+        maxRetries: 1,
         ...options
     });
 }
@@ -264,14 +276,16 @@ export async function loadManifestForReload(arkId, options = {}) {
  */
 export async function loadManifestForPrefetch(arkId, options = {}) {
     try {
-        await loadManifest(arkId, {
+        return await loadManifest(arkId, {
             timeout: CONFIG.SHORT_TIMEOUT_MS,
-            maxRetries: 1, // Less retries for background
+            maxRetries: 0, // Prefetch should be opportunistic and never hammer upstream
+            enrichMetadata: false, // For badges we only need manifest-level info (pageCount), avoid extra OAI call
             ...options
         });
     } catch (e) {
         // Silently fail for prefetch - it's not critical
         console.debug('[ManifestLoader] Prefetch failed for', arkId);
+        return null;
     }
 }
 
