@@ -1,0 +1,40 @@
+name: "✨ Feature request"
+description: "Proposer une amélioration"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de décrire le besoin de façon claire et concrète.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problème à résoudre
+      description: Quel problème utilisateur cela résout-il ?
+      placeholder: "Actuellement..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Solution proposée
+      description: Décris la solution souhaitée.
+      placeholder: "Je propose..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées
+      description: Autres idées possibles (optionnel).
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Impact
+      description: UI, API, perf, accessibilité, docs, etc.
+      placeholder: "Impact estimé..."

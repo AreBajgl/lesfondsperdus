@@ -1,0 +1,62 @@
+name: "🐞 Bug report"
+description: "Signaler un bug reproductible"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de vérifier qu'il n'existe pas déjà une issue similaire.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Décris le problème observé.
+      placeholder: "Quand je..., j'obtiens..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes pour reproduire
+      description: Liste les étapes exactes.
+      placeholder: |
+        1. Aller sur ...
+        2. Cliquer sur ...
+        3. Voir l'erreur ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+      placeholder: "Je m'attendais à..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / captures / erreurs
+      description: Colle les logs utiles (sans secret).
+      render: shell
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: "ex: v1.4.0 ou SHA commit"
+
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Navigateur
+      options:
+        - Chrome
+        - Firefox
+        - Safari
+        - Edge
+        - Autre
