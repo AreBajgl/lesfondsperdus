@@ -1,4 +1,7 @@
 import { startLoadingMessages, stopLoadingMessages } from './loadingMessages.js';
+import { t } from './i18n.js';
+
+const MULTIPAGE_BADGE_ICON = '<svg class="page-multipage-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="4" width="13" height="14" fill="none" stroke="currentColor" stroke-width="1.8"></rect><rect x="2" y="7" width="13" height="14" fill="none" stroke="currentColor" stroke-width="1.8"></rect></svg>';
 
 /**
  * Vide la grille de résultats et réinitialise ses classes.
@@ -30,9 +33,9 @@ export function updateResultsCount(total, loaded) {
     el.classList.remove('hidden');
     
     if (total && !isNaN(total)) {
-        el.textContent = `${loaded} / ${total} résultats`;
+        el.textContent = t('results.loadedTotal', { loaded, total });
     } else {
-        el.textContent = `${loaded} résultats`;
+        el.textContent = t('results.loadedOnly', { loaded });
     }
 }
 
@@ -51,7 +54,7 @@ export function updateCardPageCount(index, pageCount) {
     // Check for existing badge
     let badge = card.querySelector('.page-count-badge');
     if (pageCount && pageCount > 1) {
-        const html = `<div class="page-count-badge"><i class="fas fa-images"></i> ${pageCount}</div>`;
+        const html = `<div class="page-count-badge" title="Document en plusieurs pages" aria-label="Document en plusieurs pages">${MULTIPAGE_BADGE_ICON}</div>`;
         if (badge) {
             badge.outerHTML = html;
         } else {
@@ -109,6 +112,28 @@ function escapeHtml(str) {
 }
 
 /**
+ * Met à jour l'état visuel d'un bouton favori selon si l'item est favori ou non
+ * @param {HTMLElement} btn - Le bouton favori
+ * @param {string} arkId - L'identifiant ARK
+ */
+function updateFavoriteButtonState(btn, arkId) {
+    if (!btn || !arkId) return;
+    
+    // Vérifier si c'est un favori (on utilisera la fonction globale)
+    const isFav = window.isFavorite ? window.isFavorite(arkId) : false;
+    
+    const saveLabel = isFav ? t('actions.removeShort') : t('actions.save');
+    const labelEl = btn.querySelector('.masonry-save-label');
+    if (labelEl) {
+        labelEl.textContent = saveLabel;
+    }
+
+    btn.setAttribute('title', saveLabel);
+    btn.setAttribute('aria-label', saveLabel);
+    btn.classList.toggle('is-favorite', isFav);
+}
+
+/**
  * Affiche ou masque le loader de défilement infini.
  * @param {boolean} show - Vrai pour afficher, Faux pour masquer.
  */
@@ -138,6 +163,54 @@ export function showError(msg) {
         el.textContent = msg;
         el.classList.remove('hidden');
     }
+}
+
+let _notificationCounter = 0;
+
+export function showNotification(message, type = 'info', options = {}) {
+    if (!message) return;
+
+    const durationMs = Number(options.durationMs) > 0 ? Number(options.durationMs) : 4500;
+    const stack = document.getElementById('notificationStack');
+    if (!stack) return;
+
+    _notificationCounter += 1;
+    const id = `notif-${Date.now()}-${_notificationCounter}`;
+
+    const toast = document.createElement('div');
+    toast.className = `app-notification app-notification-${type}`;
+    toast.id = id;
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+
+    const text = document.createElement('div');
+    text.className = 'app-notification-text';
+    text.textContent = message;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'app-notification-close';
+    closeBtn.setAttribute('aria-label', t('notifications.dismiss'));
+    closeBtn.textContent = '×';
+
+    const removeToast = () => {
+        if (!toast.parentNode) return;
+        toast.classList.add('is-leaving');
+        setTimeout(() => {
+            if (toast.parentNode) toast.remove();
+        }, 220);
+    };
+
+    closeBtn.addEventListener('click', removeToast);
+    toast.appendChild(text);
+    toast.appendChild(closeBtn);
+    stack.appendChild(toast);
+
+    requestAnimationFrame(() => {
+        toast.classList.add('is-visible');
+    });
+
+    setTimeout(removeToast, durationMs);
 }
 
 /**
@@ -170,8 +243,9 @@ export function displayImageGrid(items, startIndex = 0) {
         card.className = 'masonry-item';
 
         // Badge pour le nombre de pages (si > 1)
-        const pageCountBadge = item.pageCount && item.pageCount > 1
-            ? `<div class="page-count-badge"><i class="fas fa-images"></i> ${item.pageCount}</div>`
+        const hasMultipageHint = !!item.isLikelyMultipage || !!(item.pageCount && item.pageCount > 1);
+        const pageCountBadge = hasMultipageHint
+            ? `<div class="page-count-badge" title="Document en plusieurs pages" aria-label="Document en plusieurs pages">${MULTIPAGE_BADGE_ICON}</div>`
             : '';
 
         // Injection du HTML de la carte
@@ -183,6 +257,9 @@ export function displayImageGrid(items, startIndex = 0) {
         card.innerHTML = `
             <div class="masonry-img-wrapper ${(!w || !h) ? 'fallback' : ''}">
                 ${pageCountBadge}
+                <button class="masonry-favorite-btn" data-ark-id="${item.arkId}" data-index="${globalIndex}" title="${t('actions.save')}" aria-label="${t('actions.save')}">
+                    <span class="masonry-save-label">${t('actions.save')}</span>
+                </button>
                 ${item.lqipUrl ? `<img src="${item.lqipUrl}" alt="${item.title}" class="masonry-lqip" aria-hidden="true" />` : ''}
                 <img src="${item.thumbnailUrl}" alt="${item.title}" 
                      class="masonry-img" loading="lazy" width="${w}" height="${h}" />
@@ -190,12 +267,29 @@ export function displayImageGrid(items, startIndex = 0) {
         `;
 
         // Ajout de l'événement de clic pour ouvrir la modale avec le BON index
-        card.addEventListener('click', () => {
+        card.addEventListener('click', (e) => {
+            // Ne pas ouvrir le modal si on clique sur le bouton favori
+            if (e.target.closest('.masonry-favorite-btn')) return;
             openModal(globalIndex);
         });
 
         // expose the index as a dataset attr so the main code can observe / prefetch
         card.dataset.index = String(globalIndex);
+
+        // Gérer le bouton favori
+        const favoriteBtn = card.querySelector('.masonry-favorite-btn');
+        if (favoriteBtn) {
+            // Mettre à jour l'état initial du bouton
+            updateFavoriteButtonState(favoriteBtn, item.arkId);
+            
+            // Ajouter l'event listener
+            favoriteBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (window.toggleFavoriteFromGrid) {
+                    window.toggleFavoriteFromGrid(item.arkId, favoriteBtn);
+                }
+            });
+        }
 
         // Gestion du chargement pour éviter les sauts : on applique la classe loaded quand l'image est prête
         const imgEl = card.querySelector('.masonry-img');
@@ -207,12 +301,7 @@ export function displayImageGrid(items, startIndex = 0) {
                 const lq = card.querySelector('.masonry-lqip');
                 if (lq) lq.classList.add('hidden');
             } else {
-                // Use decode when available for a smooth swap
-                const loader = new Image();
-                loader.src = imgEl.src;
-                // If decode supported, wait for the decode step to ensure the image is ready to paint
-                const whenReady = (loader.decode) ? loader.decode() : new Promise(res => loader.onload = res);
-                whenReady.then(() => {
+                const onReady = () => {
                     imgEl.classList.add('loaded');
                     const lq = card.querySelector('.masonry-lqip');
                     if (lq) {
@@ -221,27 +310,17 @@ export function displayImageGrid(items, startIndex = 0) {
                         // remove the element after transition to free memory
                         setTimeout(() => lq.remove(), 350);
                     }
-                }).catch(() => {
-                    imgEl.classList.add('loaded');
-                });
+                };
 
-                // Safety: also attach an onerror in case loading fails
-                loader.onerror = () => {
+                imgEl.addEventListener('load', onReady, { once: true });
+                imgEl.addEventListener('error', () => {
                     const lq = card.querySelector('.masonry-lqip');
                     if (lq) lq.classList.add('hidden');
                     // Replace with a small SVG placeholder so the grid remains visible
-                    const placeholderSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect fill='#0b0c10' width='100%' height='100%'/><text x='50%' y='50%' fill='#6b7280' font-size='18' text-anchor='middle' dominant-baseline='middle'>Image indisponible</text></svg>`;
+                    const placeholderSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect fill='#0b0c10' width='100%' height='100%'/><text x='50%' y='50%' fill='#6b7280' font-size='18' text-anchor='middle' dominant-baseline='middle'>${t('gallery.imageUnavailable')}</text></svg>`;
                     imgEl.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(placeholderSvg);
                     imgEl.classList.add('loaded');
-                };
-                // Also handle the real <img> onerror to provide the same fallback
-                imgEl.onerror = () => {
-                    const lq = card.querySelector('.masonry-lqip');
-                    if (lq) lq.classList.add('hidden');
-                    const placeholderSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect fill='#0b0c10' width='100%' height='100%'/><text x='50%' y='50%' fill='#6b7280' font-size='18' text-anchor='middle' dominant-baseline='middle'>Image indisponible</text></svg>`;
-                    imgEl.src = 'data:image/svg+xml;utf8,' + encodeURIComponent(placeholderSvg);
-                    imgEl.classList.add('loaded');
-                };
+                }, { once: true });
             }
         }
 

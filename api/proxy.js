@@ -8,6 +8,37 @@
  * GET /api/proxy?url=https%3A%2F%2Fgallica.bnf.fr%2FSRU%3Foperation%3DsearchRetrieve...
  */
 
+const MANIFEST_CACHE_TTL_MS = 60 * 60 * 1000;
+const MANIFEST_STALE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const manifestCache = new Map();
+
+function isManifestUrl(url) {
+    const normalized = String(url || '').toLowerCase();
+    return normalized.includes('/iiif/') && normalized.endsWith('/manifest.json');
+}
+
+function getManifestCache(url, allowStale = false) {
+    const entry = manifestCache.get(url);
+    if (!entry) return null;
+
+    const now = Date.now();
+    if (entry.expiresAt > now) return { entry, state: 'HIT' };
+    if (allowStale && entry.staleUntil > now) return { entry, state: 'STALE' };
+    return null;
+}
+
+function setManifestCache(url, response) {
+    if (response.status !== 200) return;
+
+    manifestCache.set(url, {
+        status: response.status,
+        data: response.data,
+        contentType: response.contentType,
+        expiresAt: Date.now() + MANIFEST_CACHE_TTL_MS,
+        staleUntil: Date.now() + MANIFEST_STALE_WINDOW_MS,
+    });
+}
+
 module.exports = async (req, res) => {
     // Set CORS headers for all responses
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -47,6 +78,18 @@ module.exports = async (req, res) => {
         return;
     }
 
+    const manifestRequest = isManifestUrl(finalUrl);
+
+    if (manifestRequest) {
+        const cached = getManifestCache(finalUrl);
+        if (cached) {
+            res.setHeader('Content-Type', cached.entry.contentType || 'application/json');
+            res.setHeader('X-Proxy-Manifest-Cache', cached.state);
+            res.status(cached.entry.status).send(cached.entry.data);
+            return;
+        }
+    }
+
     try {
         console.log(`[Proxy] Fetching: ${finalUrl.substring(0, 100)}...`);
 
@@ -73,9 +116,27 @@ module.exports = async (req, res) => {
             res.setHeader('cache-control', response.headers.get('cache-control'));
         }
 
+        if (manifestRequest) {
+            setManifestCache(finalUrl, {
+                status: response.status,
+                data,
+                contentType: contentType || 'application/json'
+            });
+        }
+
         res.status(response.status).send(data);
     } catch (error) {
         console.error('[Proxy Error]', error.message);
+
+        if (manifestRequest) {
+            const staleCached = getManifestCache(finalUrl, true);
+            if (staleCached) {
+                res.setHeader('Content-Type', staleCached.entry.contentType || 'application/json');
+                res.setHeader('X-Proxy-Manifest-Cache', staleCached.state);
+                res.status(staleCached.entry.status).send(staleCached.entry.data);
+                return;
+            }
+        }
 
         if (error.name === 'AbortError') {
             res.status(504).json({ error: 'Request timeout' });
