@@ -145,6 +145,7 @@ function setRandomHeroBackdrop() {
 
 function createLightweightItem(ark, options = {}) {
     const isLikelyMultipage = !!options.isLikelyMultipage;
+    const pageCount = options.pageCount !== undefined ? options.pageCount : null;
     const normalizedArk = String(ark || '').replace(/^ark:\/\/12148\//, '');
     const thumbnailUrl = `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/400,/0/native.jpg`;
     const lqipUrl = ENABLE_LQIP ? `https://gallica.bnf.fr/iiif/${normalizedArk}/f1/full/40,/0/native.jpg` : '';
@@ -158,7 +159,7 @@ function createLightweightItem(ark, options = {}) {
         subject: '',
         source: 'Bibliothèque nationale de France',
         cote: '',
-        pageCount: null,
+        pageCount: pageCount,
         isLikelyMultipage,
         thumbnailUrl,
         lqipUrl,
@@ -234,7 +235,7 @@ async function initNewSearch() {
         // 1. Fetch SRU (XML) - lot initial réduit pour limiter la charge réseau
         console.log("[Main] Fetching SRU...");
         const xmlText = await fetchSRU(query, 1, INITIAL_RECORDS);
-        const { arkIds, totalRecords, recordCount, multiPageArkIds } = parseSRUResponse(xmlText);
+        const { arkIds, totalRecords, recordCount, multiPageArkIds, pageCountsMap } = parseSRUResponse(xmlText);
         console.log(`[Main] Parsed ${arkIds.length} ARKs.`);
 
         if (!arkIds || arkIds.length === 0) {
@@ -250,7 +251,8 @@ async function initNewSearch() {
 
         const multiPageSet = new Set(multiPageArkIds || []);
         const lightweightItems = arkIds.map((ark) => createLightweightItem(ark, {
-            isLikelyMultipage: multiPageSet.has(ark)
+            isLikelyMultipage: multiPageSet.has(ark),
+            pageCount: pageCountsMap && pageCountsMap[ark] ? pageCountsMap[ark] : null
         }));
 
         // Save and render quickly — much faster because we avoid many network calls.
@@ -353,7 +355,7 @@ async function loadMoreResults() {
         while (state.hasMore && scannedPages < LOAD_MORE_MAX_SCAN_PAGES && totalAppended === 0) {
             const currentStart = state.nextRecord;
             const xmlText = await fetchSRU(state.query, currentStart, RECORDS_PER_PAGE);
-            const { arkIds, totalRecords, recordCount, multiPageArkIds } = parseSRUResponse(xmlText);
+            const { arkIds, totalRecords, recordCount, multiPageArkIds, pageCountsMap } = parseSRUResponse(xmlText);
 
             state.totalResults = totalRecords || state.totalResults;
 
@@ -368,7 +370,8 @@ async function loadMoreResults() {
             if (arkIds && arkIds.length > 0) {
                 const multiPageSet = new Set(multiPageArkIds || []);
                 const lightweightItems = arkIds.map((ark) => createLightweightItem(ark, {
-                    isLikelyMultipage: multiPageSet.has(ark)
+                    isLikelyMultipage: multiPageSet.has(ark),
+                    pageCount: pageCountsMap && pageCountsMap[ark] ? pageCountsMap[ark] : null
                 }));
                 const startIndex = state.items.length;
                 state.items.push(...lightweightItems);
@@ -986,6 +989,16 @@ function updateModalMetadata(item) {
     renderModalSubjects(modalSubject, item, failed);
     if (modalSource) modalSource.textContent = item.source || t('meta.sourceDefault');
     if (modalCote) modalCote.textContent = item.cote || t('meta.coteDefault');
+    
+    // Afficher le nombre de pages si > 1
+    const modalPageCountItem = document.getElementById('modalPageCountItem');
+    const modalPageCount = document.getElementById('modalPageCount');
+    if (item.pageCount && item.pageCount > 1) {
+        if (modalPageCount) modalPageCount.textContent = item.pageCount;
+        if (modalPageCountItem) modalPageCountItem.style.display = '';
+    } else {
+        if (modalPageCountItem) modalPageCountItem.style.display = 'none';
+    }
 
     const authorQuery = (!failed && creator && creator !== loadingLabel() && creator !== t('common.unknown') && !creator.startsWith(unavailableLabel()))
         ? `auteur:${normalizeContextualTerm(creator)}`
@@ -1452,7 +1465,7 @@ async function restoreStateFromURL() {
     
     try {
         const xmlText = await fetchSRU(urlState.search, 1, INITIAL_RECORDS);
-        const { arkIds, totalRecords, recordCount, multiPageArkIds } = parseSRUResponse(xmlText);
+        const { arkIds, totalRecords, recordCount, multiPageArkIds, pageCountsMap } = parseSRUResponse(xmlText);
         
         if (!arkIds || arkIds.length === 0) {
             UI.showError(t('errors.noResults'));
@@ -1463,7 +1476,8 @@ async function restoreStateFromURL() {
         
         const multiPageSet = new Set(multiPageArkIds || []);
         const lightweightItems = arkIds.map((ark) => createLightweightItem(ark, {
-            isLikelyMultipage: multiPageSet.has(ark)
+            isLikelyMultipage: multiPageSet.has(ark),
+            pageCount: pageCountsMap && pageCountsMap[ark] ? pageCountsMap[ark] : null
         }));
         
         const startIndex = state.items.length;

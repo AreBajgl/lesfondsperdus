@@ -602,11 +602,24 @@ export function parseSRUResponse(xmlText) {
         : [];
     const recordCount = records.length;
     const multiPageArkIds = [];
+    const pageCountsMap = {};
 
     function extractPageCountFromFormat(rawFormatValues) {
         let maxPages = 0;
         for (const raw of rawFormatValues) {
-            const value = String(raw || '').toLowerCase();
+            const value = String(raw || '');
+            const valueLower = value.toLowerCase();
+            
+            // Pattern prioritaire : "Nombre total de vues : 114"
+            const vuesMatch = value.match(/nombre\s+total\s+de\s+vues\s*:\s*(\d{1,5})/i);
+            if (vuesMatch) {
+                const pages = parseInt(vuesMatch[1], 10);
+                if (!Number.isNaN(pages)) {
+                    return pages; // Retour immédiat si trouvé (le plus fiable)
+                }
+            }
+            
+            // Patterns alternatifs (moins fiables)
             const patterns = [
                 /(\d{1,5})\s*p\./g,
                 /(\d{1,5})\s*pages?/g,
@@ -615,7 +628,7 @@ export function parseSRUResponse(xmlText) {
 
             for (const pattern of patterns) {
                 let match;
-                while ((match = pattern.exec(value)) !== null) {
+                while ((match = pattern.exec(valueLower)) !== null) {
                     const pages = parseInt(match[1], 10);
                     if (!Number.isNaN(pages)) {
                         maxPages = Math.max(maxPages, pages);
@@ -767,6 +780,10 @@ export function parseSRUResponse(xmlText) {
             const pageCountFromFormat = extractPageCountFromFormat(rawFormatValues);
             const isLikelyMultipage = pageCountFromFormat > 1;
 
+            if (pageCountFromFormat > 0) {
+                pageCountsMap[arkId] = pageCountFromFormat;
+            }
+
             if (isLikelyMultipage) {
                 multiPageArkIds.push(arkId);
             }
@@ -793,7 +810,7 @@ export function parseSRUResponse(xmlText) {
         });
     }
 
-    return { arkIds, totalRecords, recordCount, multiPageArkIds };
+    return { arkIds, totalRecords, recordCount, multiPageArkIds, pageCountsMap };
 }
 
 /**
