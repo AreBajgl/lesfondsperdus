@@ -9,12 +9,18 @@
   "scripts": {
     "build:css": "tailwindcss -i ./css/style.css -o ./css/style.min.css",
     "watch:css": "tailwindcss -i ./css/style.css -o ./css/style.min.css --watch",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "npm run build:css",
+    "dev": "python3 server.py",
+    "serve": "python3 server.py",
+    "test": "python3 -m pytest -q"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@vercel/analytics": "^1.6.1"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
   }
 }
