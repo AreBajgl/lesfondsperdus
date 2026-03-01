@@ -1,6 +1,6 @@
 {
   "name": "les-fonds-perdus",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "description": "Petit projet frontend + mini-proxy Python pour interroger Gallica IIIF/SRU.",
   "main": "debug_metadata.js",
   "directories": {

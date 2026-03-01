@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] — branche `copilot/work-on-graphical-aspects` (v2.2 à venir)
+
+> Travaux graphiques/interface en cours — tag de départ : `v2.1.0`.
+
+- [ ] Mode sombre (dark mode) avec bascule dans l'en-tête
+- [ ] Accessibilité améliorée : focus trap dans la modale, labels ARIA enrichis
+- [ ] Filtres avancés UI (date, type de document, tri)
+- [ ] Intégration OpenSeadragon pour le zoom profond (Deep Zoom IIIF)
+
 ## 2.1 - 2026-02-25
 
 - Passage en mode anti-429 strict : plus de préchargement des manifests en grille, chargement des manifests à l’ouverture de la modale, cooldown global renforcé après limitation API.
