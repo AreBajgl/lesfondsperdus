@@ -739,6 +739,7 @@ body {
     width: 24px;
     height: 24px;
     color: #ffffff;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.75));
 }
 
 /* ========================================
@@ -1188,7 +1189,8 @@ body {
         max-width: none;
         border-left: none;
         border-top: 1px solid var(--color-border-light);
-        max-height: 40vh;
+        max-height: 30vh;
+        flex-shrink: 0;
         background: var(--color-surface);
     }
 
@@ -1207,6 +1209,7 @@ body {
 
     .modal-image-container {
         padding: var(--spacing-md);
+        min-height: 40vh;
     }
 
     .modal-page-nav {

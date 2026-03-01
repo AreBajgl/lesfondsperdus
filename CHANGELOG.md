@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.2 - 2026-03-01
+
+- Fix #7 : Modale mobile – l'image n'avait pas assez d'espace vertical. Ajout d'un `min-height: 40vh` sur le conteneur d'image et réduction du panneau de métadonnées à `max-height: 30vh` (était 40vh) avec `flex-shrink: 0` pour garantir une proportion lisible.
+- Fix #5 : Badge multipage des vignettes – l'icône SVG était invisible sur les images claires. Ajout d'un `filter: drop-shadow` sur `.page-multipage-icon` pour assurer sa visibilité quel que soit le fond.
+
 ## 2.1 - 2026-02-25
 
 - Passage en mode anti-429 strict : plus de préchargement des manifests en grille, chargement des manifests à l’ouverture de la modale, cooldown global renforcé après limitation API.
