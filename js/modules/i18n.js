@@ -15,11 +15,11 @@ const messages = {
         'results.zero': '0 résultats',
         'results.loadedTotal': '{loaded} / {total} résultats',
         'results.loadedOnly': '{loaded} résultats',
-        'hero.title': 'Des images oubliées, prêtes à être redécouvertes.',
+        'hero.title': 'Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).',
         'welcome.intro': 'Découvrez <a href="https://gallica.bnf.fr" target="_blank" rel="noopener noreferrer">Gallica <i class="fas fa-arrow-up-right-from-square external-link-icon" aria-hidden="true"></i></a> autrement en vous perdant dans ses fonds.',
         'welcome.tips.title': 'Astuces',
         'welcome.tips.keyboard': 'Clavier : ←/→ pour les résultats, ↑/↓ pour les pages.',
-        'welcome.tips.syntax': 'Recherche explicite : type:, date:, avant:, apres:, auteur:, titre:, sujet:, dewey:.',
+        'welcome.tips.syntax': 'Recherche explicite : type:, date:, auteur:, titre:, sujet:.',
         'welcome.tips.random': 'Essayez “Au hasard” pour explorer sans idée précise.',
         'about.title': 'À propos du projet',
         'about.body': 'Les Fonds Perdus s’appuie sur les API de la BnF (Bibliothèque nationale de France) pour interroger et afficher les ressources numérisées de Gallica.',
@@ -34,10 +34,10 @@ const messages = {
         'modal.prevResultTitle': 'Résultat précédent (←)',
         'modal.nextResult': 'Résultat suivant',
         'modal.nextResultTitle': 'Résultat suivant (→)',
-        'modal.viewOnGallica': 'Voir sur Gallica',
-        'modal.gallica': 'Gallica',
-        'modal.copyArk': 'Copier l\'ARK',
-        'modal.ark': 'ARK',
+        'modal.viewOnGallica': 'Voir la notice Gallica',
+        'modal.gallica': 'Voir la notice Gallica',
+        'modal.copyArk': 'Citer / ARK',
+        'modal.ark': 'Citer / ARK',
         'modal.copy': 'Copier',
         'modal.downloadHd': 'Télécharger en HD',
         'modal.download': 'Télécharger',
@@ -86,7 +86,7 @@ const messages = {
         'favorites.savedTitle': 'Images sauvegardées',
         'favorites.empty': 'Aucune image sauvegardée pour le moment.',
         'favorites.untitled': 'Sans titre',
-        'favorites.viewOnGallica': 'Voir sur Gallica',
+        'favorites.viewOnGallica': 'Voir la notice Gallica',
         'favorites.downloadHd': 'Télécharger en HD',
         'favorites.remove': 'Retirer des favoris',
         'gallery.imageUnavailable': 'Image indisponible',
@@ -132,11 +132,11 @@ const messages = {
         'results.zero': '0 results',
         'results.loadedTotal': '{loaded} / {total} results',
         'results.loadedOnly': '{loaded} results',
-        'hero.title': 'Forgotten images, ready to be rediscovered.',
+        'hero.title': 'Les Fonds Perdus lets you explore and get lost in the digitized collections of Gallica (BnF).',
         'welcome.intro': 'Discover <a href="https://gallica.bnf.fr" target="_blank" rel="noopener noreferrer">Gallica <i class="fas fa-arrow-up-right-from-square external-link-icon" aria-hidden="true"></i></a> differently by getting lost in its collections.',
         'welcome.tips.title': 'Tips',
         'welcome.tips.keyboard': 'Keyboard: ←/→ for results, ↑/↓ for pages.',
-        'welcome.tips.syntax': 'Explicit search: type:, date:, before:, after:, author:, title:, subject:, dewey:.',
+        'welcome.tips.syntax': 'Explicit search: type:, date:, author:, title:, subject:.',
         'welcome.tips.random': 'Try “Random” to explore without a specific idea.',
         'about.title': 'About this project',
         'about.body': 'Les Fonds Perdus relies on the BnF APIs (Bibliothèque nationale de France) to query and display digitized Gallica resources.',
@@ -151,10 +151,10 @@ const messages = {
         'modal.prevResultTitle': 'Previous result (←)',
         'modal.nextResult': 'Next result',
         'modal.nextResultTitle': 'Next result (→)',
-        'modal.viewOnGallica': 'View on Gallica',
-        'modal.gallica': 'Gallica',
-        'modal.copyArk': 'Copy ARK',
-        'modal.ark': 'ARK',
+        'modal.viewOnGallica': 'View Gallica record',
+        'modal.gallica': 'View Gallica record',
+        'modal.copyArk': 'Cite / ARK',
+        'modal.ark': 'Cite / ARK',
         'modal.copy': 'Copy',
         'modal.downloadHd': 'Download HD',
         'modal.download': 'Download',
@@ -203,7 +203,7 @@ const messages = {
         'favorites.savedTitle': 'Saved images',
         'favorites.empty': 'No saved images yet.',
         'favorites.untitled': 'Untitled',
-        'favorites.viewOnGallica': 'View on Gallica',
+        'favorites.viewOnGallica': 'View Gallica record',
         'favorites.downloadHd': 'Download HD',
         'favorites.remove': 'Remove from favorites',
         'gallery.imageUnavailable': 'Image unavailable',
@@ -239,11 +239,11 @@ const messages = {
         'results.zero': '0 resultados',
         'results.loadedTotal': '{loaded} / {total} resultados',
         'results.loadedOnly': '{loaded} resultados',
-        'hero.title': 'Imágenes olvidadas, listas para redescubrirse.',
+        'hero.title': 'Les Fonds Perdus permite explorar y perderse en los fondos digitalizados de Gallica (BnF).',
         'welcome.intro': 'Descubre <a href="https://gallica.bnf.fr" target="_blank" rel="noopener noreferrer">Gallica <i class="fas fa-arrow-up-right-from-square external-link-icon" aria-hidden="true"></i></a> de otra forma perdiéndote en sus fondos.',
         'welcome.tips.title': 'Consejos',
         'welcome.tips.keyboard': 'Teclado: ←/→ para resultados, ↑/↓ para páginas.',
-        'welcome.tips.syntax': 'Búsqueda explícita: type:, date:, avant:, apres:, auteur:, titre:, sujet:, dewey:.',
+        'welcome.tips.syntax': 'Búsqueda explícita: type:, date:, auteur:, titre:, sujet:.',
         'welcome.tips.random': 'Prueba “Al azar” para explorar sin una idea precisa.',
         'about.title': 'Sobre el proyecto',
         'about.body': 'Les Fonds Perdus se apoya en las API de la BnF (Bibliothèque nationale de France) para consultar y mostrar los recursos digitalizados de Gallica.',
@@ -258,10 +258,10 @@ const messages = {
         'modal.prevResultTitle': 'Resultado anterior (←)',
         'modal.nextResult': 'Resultado siguiente',
         'modal.nextResultTitle': 'Resultado siguiente (→)',
-        'modal.viewOnGallica': 'Ver en Gallica',
-        'modal.gallica': 'Gallica',
-        'modal.copyArk': 'Copiar ARK',
-        'modal.ark': 'ARK',
+        'modal.viewOnGallica': 'Ver la ficha de Gallica',
+        'modal.gallica': 'Ver la ficha de Gallica',
+        'modal.copyArk': 'Citar / ARK',
+        'modal.ark': 'Citar / ARK',
         'modal.copy': 'Copiar',
         'modal.downloadHd': 'Descargar HD',
         'modal.download': 'Descargar',
@@ -310,7 +310,7 @@ const messages = {
         'favorites.savedTitle': 'Imágenes guardadas',
         'favorites.empty': 'Todavía no hay imágenes guardadas.',
         'favorites.untitled': 'Sin título',
-        'favorites.viewOnGallica': 'Ver en Gallica',
+        'favorites.viewOnGallica': 'Ver la ficha de Gallica',
         'favorites.downloadHd': 'Descargar HD',
         'favorites.remove': 'Quitar de favoritos',
         'gallery.imageUnavailable': 'Imagen no disponible',
@@ -374,6 +374,18 @@ function detectBrowserLanguage() {
 }
 
 function resolveInitialLanguage() {
+    if (typeof window !== 'undefined') {
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            const fromQuery = normalizeLanguage(params.get('lang'));
+            if (SUPPORTED_LANGUAGES.includes(fromQuery)) {
+                return fromQuery;
+            }
+        } catch {
+            // ignore URL parsing failure
+        }
+    }
+
     const storedRaw = readStoredLanguage();
     if (storedRaw) {
         const stored = normalizeLanguage(storedRaw);

@@ -23,6 +23,12 @@ export function getURLState() {
  */
 export function updateURL(state, replace = false) {
     const params = new URLSearchParams();
+    const currentParams = new URLSearchParams(window.location.search);
+    const lang = currentParams.get('lang');
+
+    if (lang) {
+        params.set('lang', lang);
+    }
 
     if (state.search) {
         params.set('search', state.search);

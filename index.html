@@ -5,7 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Les Fonds Perdus</title>
+    <meta name="description" content="Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).">
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+    <meta name="author" content="Jérémy Halkin">
     <meta name="theme-color" content="#ffffff">
+    <link rel="canonical" href="https://lesfondsperdus.app/">
+    <link rel="alternate" hreflang="fr" href="https://lesfondsperdus.app/?lang=fr">
+    <link rel="alternate" hreflang="en" href="https://lesfondsperdus.app/?lang=en">
+    <link rel="alternate" hreflang="es" href="https://lesfondsperdus.app/?lang=es">
+    <link rel="alternate" hreflang="x-default" href="https://lesfondsperdus.app/">
     <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
     <link rel="shortcut icon" href="/assets/favicon.svg">
     <link rel="apple-touch-icon" href="/assets/favicon.svg">
@@ -23,13 +31,36 @@
 
     <!-- Open Graph / Twitter -->
     <meta property="og:title" content="Les Fonds Perdus">
-    <meta property="og:description" content="Explorer les images des collections numérisées de la Bibliothèque nationale de France.">
+    <meta property="og:description" content="Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).">
     <meta property="og:image" content="/assets/og-image.svg">
+    <meta property="og:url" content="https://lesfondsperdus.app/">
+    <meta property="og:site_name" content="Les Fonds Perdus">
+    <meta property="og:locale" content="fr_FR">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Les Fonds Perdus">
-    <meta name="twitter:description" content="Explorer les images des collections numérisées de la Bibliothèque nationale de France.">
+    <meta name="twitter:description" content="Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).">
     <meta name="twitter:image" content="/assets/og-image.svg">
+
+    <script id="website-ldjson" type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "Les Fonds Perdus",
+            "url": "https://lesfondsperdus.app/",
+            "description": "Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).",
+            "potentialAction": {
+                "@type": "SearchAction",
+                "target": "https://lesfondsperdus.app/?search={search_term_string}",
+                "query-input": "required name=search_term_string"
+            },
+            "inLanguage": ["fr", "en", "es"],
+            "publisher": {
+                "@type": "Person",
+                "name": "Jérémy Halkin"
+            }
+        }
+    </script>
 </head>
 
 <body class="min-h-screen flex flex-col overflow-x-hidden bg-white text-slate-900">
@@ -77,7 +108,7 @@
         <section id="hero" class="hero-section">
             <div class="hero-container">
                 <div class="hero-copy">
-                    <h1 id="baselineText" class="hero-title" data-i18n="hero.title">Des images oubliées, prêtes à être redécouvertes.</h1>
+                    <h1 id="baselineText" class="hero-title" data-i18n="hero.title">Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).</h1>
                 </div>
             </div>
         </section>
@@ -97,7 +128,7 @@
                         <h2 data-i18n="welcome.tips.title">Astuces</h2>
                         <div class="welcome-tips">
                             <p class="welcome-tip" data-i18n="welcome.tips.keyboard">Clavier : ←/→ pour les résultats, ↑/↓ pour les pages.</p>
-                            <p class="welcome-tip" data-i18n="welcome.tips.syntax">Recherche explicite : type:, date:, avant:, apres:, auteur:, titre:, sujet:.</p>
+                            <p class="welcome-tip" data-i18n="welcome.tips.syntax">Recherche explicite : type:, date:, auteur:, titre:, sujet:.</p>
                             <p class="welcome-tip" data-i18n="welcome.tips.random">Essayez "Au hasard" pour explorer sans idée précise.</p>
                         </div>
                     </div>
@@ -144,11 +175,11 @@
                     <button id="toggleFavoriteBtn" class="modal-btn" title="Sauvegarder" aria-label="Sauvegarder">
                         <span class="modal-favorite-label" data-i18n="actions.save">Sauvegarder</span>
                     </button>
-                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir sur Gallica" data-i18n-title="modal.viewOnGallica">
-                        <span class="modal-btn-text" data-i18n="modal.gallica">Gallica</span>
+                    <a id="modalGallicaLink" href="#" target="_blank" class="modal-btn" title="Voir la notice Gallica" data-i18n-title="modal.viewOnGallica">
+                        <span class="modal-btn-text" data-i18n="modal.gallica">Voir la notice Gallica</span>
                     </a>
-                    <button id="modalCopyBtn" class="modal-btn" title="Copier l'ARK" data-i18n-title="modal.copyArk">
-                        <span class="modal-btn-text" data-i18n="modal.ark">ARK</span>
+                    <button id="modalCopyBtn" class="modal-btn" title="Citer / ARK" data-i18n-title="modal.copyArk">
+                        <span class="modal-btn-text" data-i18n="modal.ark">Citer / ARK</span>
                     </button>
                     <a id="modalHDLink" href="#" target="_blank" class="modal-btn" title="Télécharger en HD" data-i18n-title="modal.downloadHd">
                         <span class="modal-btn-text" data-i18n="modal.download">Télécharger</span>

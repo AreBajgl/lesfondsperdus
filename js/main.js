@@ -67,6 +67,122 @@ const MANUAL_RELOAD_TIMEOUT_MS = 15000;
 const _modalRetryTimers = new Map();
 let _returnToFavoritesOnClose = false;
 
+const SEO_LOCALE_MAP = {
+    fr: 'fr_FR',
+    en: 'en_US',
+    es: 'es_ES'
+};
+
+const SEO_COPY = {
+    fr: {
+        siteName: 'Les Fonds Perdus',
+        description: 'Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).',
+        searchDescription: 'Résultats de recherche Les Fonds Perdus pour explorer et vous perdre dans les fonds numérisés de Gallica (BnF).',
+        searchLabel: 'Recherche'
+    },
+    en: {
+        siteName: 'Les Fonds Perdus',
+        description: 'Les Fonds Perdus lets you explore and get lost in the digitized collections of Gallica (BnF).',
+        searchDescription: 'Search results on Les Fonds Perdus to explore and get lost in the digitized collections of Gallica (BnF).',
+        searchLabel: 'Search'
+    },
+    es: {
+        siteName: 'Les Fonds Perdus',
+        description: 'Les Fonds Perdus permite explorar y perderse en los fondos digitalizados de Gallica (BnF).',
+        searchDescription: 'Resultados de búsqueda en Les Fonds Perdus para explorar y perderse en los fondos digitalizados de Gallica (BnF).',
+        searchLabel: 'Búsqueda'
+    }
+};
+
+function syncLanguageInURL(lang) {
+    const url = new URL(window.location.href);
+
+    if (lang && lang !== 'fr') {
+        url.searchParams.set('lang', lang);
+    } else {
+        url.searchParams.delete('lang');
+    }
+
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, '', nextUrl);
+}
+
+function setMetaAttribute(selector, value) {
+    if (typeof value !== 'string') return;
+    const el = document.head.querySelector(selector);
+    if (el) {
+        el.setAttribute('content', value);
+    }
+}
+
+function updateSeoMetadata() {
+    const currentLang = getCurrentLanguage();
+    const seoLang = SEO_COPY[currentLang] || SEO_COPY.fr;
+    const params = new URLSearchParams(window.location.search || '');
+    const activeQuery = String(state.query || params.get('search') || '').trim();
+
+    const title = activeQuery
+        ? `${seoLang.siteName} — ${seoLang.searchLabel} “${activeQuery}”`
+        : seoLang.siteName;
+    const description = activeQuery ? seoLang.searchDescription : seoLang.description;
+
+    document.title = title;
+
+    const robots = activeQuery
+        ? 'noindex,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1'
+        : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1';
+    setMetaAttribute('meta[name="robots"]', robots);
+    setMetaAttribute('meta[name="description"]', description);
+    setMetaAttribute('meta[property="og:title"]', title);
+    setMetaAttribute('meta[property="og:description"]', description);
+    setMetaAttribute('meta[property="og:locale"]', SEO_LOCALE_MAP[currentLang] || SEO_LOCALE_MAP.fr);
+    setMetaAttribute('meta[name="twitter:title"]', title);
+    setMetaAttribute('meta[name="twitter:description"]', description);
+
+    const canonicalUrl = new URL(window.location.href);
+    canonicalUrl.searchParams.delete('search');
+    canonicalUrl.searchParams.delete('result');
+    canonicalUrl.searchParams.delete('page');
+    if (currentLang === 'fr') {
+        canonicalUrl.searchParams.delete('lang');
+    } else {
+        canonicalUrl.searchParams.set('lang', currentLang);
+    }
+
+    const canonicalHref = `${canonicalUrl.origin}${canonicalUrl.pathname}${canonicalUrl.search}`;
+    const canonicalLink = document.querySelector('link[rel="canonical"]');
+    if (canonicalLink) {
+        canonicalLink.setAttribute('href', canonicalHref);
+    }
+    setMetaAttribute('meta[property="og:url"]', canonicalHref);
+
+    const ldJsonEl = document.getElementById('website-ldjson');
+    if (ldJsonEl) {
+        const baseUrl = `${canonicalUrl.origin}${canonicalUrl.pathname}`;
+        const searchTarget = currentLang === 'fr'
+            ? `${baseUrl}?search={search_term_string}`
+            : `${baseUrl}?lang=${currentLang}&search={search_term_string}`;
+        const ldJson = {
+            '@context': 'https://schema.org',
+            '@type': 'WebSite',
+            name: 'Les Fonds Perdus',
+            url: canonicalHref,
+            description: seoLang.description,
+            potentialAction: {
+                '@type': 'SearchAction',
+                target: searchTarget,
+                'query-input': 'required name=search_term_string'
+            },
+            inLanguage: ['fr', 'en', 'es'],
+            publisher: {
+                '@type': 'Person',
+                name: 'Jérémy Halkin'
+            }
+        };
+        ldJsonEl.textContent = JSON.stringify(ldJson);
+    }
+}
+
 function loadingLabel() {
     return t('common.loadingEllipsis');
 }
@@ -290,6 +406,7 @@ async function initNewSearch() {
         UI.showLoader(false);
         // Mettre à jour l'URL avec la nouvelle recherche (result index à 0, page à 1)
         updateURL({ search: state.query, resultIndex: 0, page: 1 });
+        updateSeoMetadata();
     }
 
     // Autocomplete / suggestions while typing
@@ -1305,10 +1422,13 @@ document.addEventListener('DOMContentLoaded', () => {
     applyTranslations(document);
     setupLanguageSelector();
     onLanguageChange((lang) => {
+        syncLanguageInURL(lang);
         const selector = document.getElementById('languageSelect');
         if (selector && selector.value !== lang) selector.value = lang;
         refreshLocalizedUI();
+        updateSeoMetadata();
     });
+    updateSeoMetadata();
 
     // Initialiser le compteur de favoris
     updateFavoritesCounter();
@@ -1432,7 +1552,10 @@ document.addEventListener('DOMContentLoaded', () => {
 async function restoreStateFromURL() {
     const urlState = getURLState();
     
-    if (!urlState.search) return; // Pas de recherche dans l'URL
+    if (!urlState.search) {
+        updateSeoMetadata();
+        return; // Pas de recherche dans l'URL
+    }
     
     console.log('[Main] Restoring state from URL:', urlState);
     
@@ -1530,6 +1653,7 @@ async function restoreStateFromURL() {
         UI.showError(t('errors.restoreFailed'));
     } finally {
         UI.showLoader(false);
+        updateSeoMetadata();
     }
 }
 
@@ -1618,10 +1742,10 @@ function renderFavoritesList() {
                 ${item.date ? `<p class="favorite-date">${item.date}</p>` : ''}
             </div>
             <div class="favorite-actions">
-                <a href="https://gallica.bnf.fr/${item.arkId}" target="_blank" rel="noopener" class="favorite-link-btn" title="${t('favorites.viewOnGallica')}">
+                <a href="https://gallica.bnf.fr/${item.arkId}" target="_blank" rel="noopener noreferrer" class="favorite-link-btn" title="${t('favorites.viewOnGallica')}" aria-label="${t('favorites.viewOnGallica')}">
                     <i class="fas fa-external-link-alt"></i>
                 </a>
-                <a href="${item.thumbnailUrl.replace('/400,/', '/full/')}" target="_blank" rel="noopener" class="favorite-download-btn" title="${t('favorites.downloadHd')}">
+                <a href="${item.thumbnailUrl.replace('/400,/', '/full/')}" target="_blank" rel="noopener noreferrer" class="favorite-download-btn" title="${t('favorites.downloadHd')}" aria-label="${t('favorites.downloadHd')}">
                     <i class="fas fa-download"></i>
                 </a>
             </div>
@@ -1747,6 +1871,7 @@ function resetSearch() {
     
     // Revenir à l'URL de base (sans paramètres)
     updateURL({ search: '', resultIndex: 0, page: 1 }, true);
+    updateSeoMetadata();
     
     // Afficher l'état de bienvenue et la baseline
     const welcomeState = document.getElementById('welcomeState');
