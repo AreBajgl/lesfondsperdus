@@ -263,6 +263,67 @@ body {
     font-family: 'Courier New', monospace;
 }
 
+.advanced-search {
+    width: 100%;
+}
+
+.advanced-search-details {
+    border: 1px solid var(--color-border);
+    background: #f3f3f3;
+}
+
+.advanced-search-summary {
+    cursor: pointer;
+    font-family: var(--font-sans-heading);
+    font-size: 0.78rem;
+    color: var(--color-text-primary);
+    padding: 0.5rem 0.75rem;
+    user-select: none;
+    list-style: none;
+}
+
+.advanced-search-summary::-webkit-details-marker {
+    display: none;
+}
+
+.advanced-search-summary::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 0.4rem;
+    transition: transform var(--transition-fast);
+}
+
+.advanced-search-details[open] .advanced-search-summary::before {
+    transform: rotate(90deg);
+}
+
+.advanced-search-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border-top: 1px solid var(--color-border-light);
+}
+
+.advanced-search-input {
+    width: 100%;
+    border: 1px solid var(--color-border);
+    background: #ffffff;
+    color: var(--color-text-primary);
+    padding: 0.55rem 0.6rem;
+    font-family: var(--font-sans-heading);
+    font-size: 0.82rem;
+    outline: none;
+}
+
+.advanced-search-input:focus {
+    border-color: var(--color-text-primary);
+}
+
+.advanced-search-select {
+    grid-column: span 2;
+}
+
 /* ========================================
    HERO SECTION - CACHÉ
    ======================================== */
@@ -1143,6 +1204,14 @@ body {
 
     .search-field {
         width: 100%;
+    }
+
+    .advanced-search-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .advanced-search-select {
+        grid-column: span 1;
     }
 
 

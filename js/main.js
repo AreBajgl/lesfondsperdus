@@ -176,7 +176,7 @@ function updateSeoMetadata() {
             inLanguage: ['fr', 'en', 'es'],
             publisher: {
                 '@type': 'Person',
-                name: 'Jérémy Halkin'
+                name: 'nanodegauss'
             }
         };
         ldJsonEl.textContent = JSON.stringify(ldJson);
@@ -296,6 +296,46 @@ function prefetchPageCountsForBatch(startIndex, count) {
     }
 }
 
+function quoteSearchToken(value) {
+    const normalized = String(value || '').trim().replace(/"/g, '');
+    if (!normalized) return '';
+    return /\s/.test(normalized) ? `"${normalized}"` : normalized;
+}
+
+function buildSearchQueryFromInputs() {
+    const searchInput = document.getElementById('searchInput');
+    const baseText = searchInput ? String(searchInput.value || '').trim() : '';
+
+    const titleValue = String(document.getElementById('advancedTitleInput')?.value || '').trim();
+    const authorValue = String(document.getElementById('advancedAuthorInput')?.value || '').trim();
+    const subjectValue = String(document.getElementById('advancedSubjectInput')?.value || '').trim();
+    const yearRaw = String(document.getElementById('advancedYearInput')?.value || '').trim();
+    const typeValue = String(document.getElementById('advancedTypeSelect')?.value || '').trim();
+
+    const parts = [];
+    if (baseText) parts.push(baseText);
+
+    const titleToken = quoteSearchToken(titleValue);
+    const authorToken = quoteSearchToken(authorValue);
+    const subjectToken = quoteSearchToken(subjectValue);
+    const typeToken = quoteSearchToken(typeValue);
+
+    if (titleToken) parts.push(`titre:${titleToken}`);
+    if (authorToken) parts.push(`auteur:${authorToken}`);
+    if (subjectToken) parts.push(`sujet:${subjectToken}`);
+    if (typeToken) parts.push(`type:${typeToken}`);
+
+    const year = yearRaw.match(/^\d{3,4}$/) ? yearRaw : '';
+    if (year) parts.push(`date:${year}`);
+
+    const advancedFiltersCount = [titleToken, authorToken, subjectToken, typeToken, year].filter(Boolean).length;
+    return {
+        query: parts.join(' ').trim(),
+        baseText,
+        hasAdvancedFilters: advancedFiltersCount > 0
+    };
+}
+
 
 /**
  * Lance une nouvelle recherche.
@@ -306,13 +346,14 @@ function prefetchPageCountsForBatch(startIndex, count) {
  */
 async function initNewSearch() {
     const queryInput = document.getElementById('searchInput');
-    let query = queryInput ? queryInput.value.trim() : "";
+    const preparedQuery = buildSearchQueryFromInputs();
+    let query = preparedQuery.query;
 
     if (!query) return;
 
     // Analyser l'intention en langage naturel
-    const intentResult = parseIntent(query);
-    if (intentResult.detected) {
+    const intentResult = parseIntent(preparedQuery.baseText || query);
+    if (intentResult.detected && !preparedQuery.hasAdvancedFilters) {
         console.log(`[Main] Intent detected: "${query}" → "${intentResult.transformed}"`);
         query = intentResult.transformed;
         // Mettre à jour le champ de recherche pour montrer la transformation
@@ -1444,10 +1485,34 @@ document.addEventListener('DOMContentLoaded', () => {
     const favoritesBtn = document.getElementById('favoritesBtn');
     const closeFavoritesBtn = document.getElementById('closeFavoritesBtn');
     const toggleFavoriteBtn = document.getElementById('toggleFavoriteBtn');
+    const advancedTitleInput = document.getElementById('advancedTitleInput');
+    const advancedAuthorInput = document.getElementById('advancedAuthorInput');
+    const advancedSubjectInput = document.getElementById('advancedSubjectInput');
+    const advancedYearInput = document.getElementById('advancedYearInput');
+    const advancedTypeSelect = document.getElementById('advancedTypeSelect');
     
     if (searchInput) {
         searchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') initNewSearch();
+        });
+    }
+
+    [advancedTitleInput, advancedAuthorInput, advancedSubjectInput, advancedYearInput].forEach((field) => {
+        if (!field) return;
+        field.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                initNewSearch();
+            }
+        });
+    });
+
+    if (advancedTypeSelect) {
+        advancedTypeSelect.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                initNewSearch();
+            }
         });
     }
     if (searchBtn) {
@@ -1852,6 +1917,15 @@ function resetSearch() {
     if (searchInput) {
         searchInput.value = '';
     }
+
+    const advancedFields = ['advancedTitleInput', 'advancedAuthorInput', 'advancedSubjectInput', 'advancedYearInput'];
+    advancedFields.forEach((fieldId) => {
+        const field = document.getElementById(fieldId);
+        if (field) field.value = '';
+    });
+
+    const advancedType = document.getElementById('advancedTypeSelect');
+    if (advancedType) advancedType.value = '';
     
     // Fermer la modale si elle est ouverte
     closeModal();

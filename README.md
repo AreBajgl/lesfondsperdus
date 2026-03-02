@@ -4,7 +4,7 @@ Application de recherche et de consultation (Gallica / IIIF).
 
 Les Fonds Perdus permet d’explorer et de vous perdre dans les fonds numérisés de Gallica (BnF).
 
-Création : Jérémy Halkin.
+Création : nanodegauss.
 
 ## Statut du projet
 
